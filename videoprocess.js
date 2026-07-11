@@ -124,13 +124,14 @@ module.exports = {
                     actions.process = function (callback) {
                         //Commande
                         this.exec = [
-                            `-n -i "${this.files.src.filePath}" -frames:v 1 "${this.files.dst.filePath}"`,
+                            `-n -ss 00:00:01 -i "${this.files.src.filePath}" -frames:v 1 "${this.files.dst.filePath}"`,
                             `magick "${this.files.dst.filePath}" -crop 50%x100%+0+0 "${this.files.dst.filePath}"`,
                             `seticon.sh "${this.files.dst.filePath}" "${this.files.src.filePath}"`
                         ];
-                        this.trashFiles.push(this.files.dst.filePath);
+                        if(!actions.keep) 
+                            this.trashFiles.push(this.files.dst.filePath);
 
-                        // GRID
+                        // TODO GRID
                         // ffmpeg-progress-yield ffmpeg -n -i "$fileSrc" -frames 1 -vf "select='gt(scene,0.4)',scale=160:90,tile=4x3" "$fileDst"
 
                         //Retour

@@ -60,6 +60,7 @@ function parseOptions() {
         let options = {
             force: programOptions.force==true,
             trash: programOptions.trash==true,
+            keep:  programOptions.keep==true,
         };
         if(programOptions.trim)
             options.trim = programOptions.trim;
@@ -122,7 +123,7 @@ if(Object.keys(programOptions).length == 0) {
             },
             {
                 value: {video: true, trash: false, thumbnail: true},
-                name: "Changement de vignette"
+                name: "Vignettes"
             },
             new inquirer.Separator(),
             {
@@ -183,6 +184,17 @@ if(Object.keys(programOptions).length == 0) {
                     name: "Passer en 16/9"
                 },
             ];
+        } else if(programOptions.thumbnail) {
+            flagsChoices = [
+                {
+                    value: {keep: false},
+                    name: "Supprimer les fichiers vignettes"
+                },
+                {
+                    value: {keep: true},
+                    name: "Conserver les fichiers vignettes"
+                },
+            ];
         } else if(programOptions.resample) {
             flagsChoices = [
                 {
@@ -221,6 +233,7 @@ if(Object.keys(programOptions).length == 0) {
                 if("force"     in answersFlags.flags)   programOptions.force     = (answersFlags.flags.force==true);
                 if("trash"     in answersFlags.flags)   programOptions.trash     = (answersFlags.flags.trash==true);
                 if("split"     in answersFlags.flags)   programOptions.split     =  answersFlags.flags.split;
+                if("keep"      in answersFlags.flags)   programOptions.keep      =  answersFlags.flags.keep;
                 if("trim"      in answersFlags.flags)   programOptions.trim      =  answersFlags.flags.trim;
                 if("aspect"    in answersFlags.flags)   programOptions.aspect    =  answersFlags.flags.aspect;
                 if("resample"  in answersFlags.flags)   programOptions.resample  =  answersFlags.flags.resample;
