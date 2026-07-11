@@ -235,3 +235,22 @@ if(Object.keys(programOptions).length == 0) {
 }
 else
     parseOptions();
+
+
+/*
+TODO
+elif [[ $OPTION == AUDIO* ]]; then
+				fileDst=${fileSrc%%.*}.mp3
+
+				if [[ $OPTION == *"AUDIOn"* ]]; then
+					echo -e "          ${GREEN2}Conversion audio avec normalisation de $fileSrc vers $fileDst${NC}"
+					ffmpeg-progress-yield ffmpeg -n -i "$fileSrc" -filter:a "dynaudnorm=p=0.9:s=5"  "$fileDst"
+				elif [[ $OPTION == *"AUDIOw"* ]]; then
+					ileDst=${fileSrc%%.*}.wav
+					echo -e "          ${GREEN2}Conversion audio de $fileSrc vers $fileDst${NC}"
+					ffmpeg-progress-yield ffmpeg -n -i "$fileSrc" "$fileDst"
+				elif [[ $OPTION == *"AUDIO"* ]]; then
+					echo -e "          ${GREEN2}Conversion audio de $fileSrc vers $fileDst${NC}"
+					ffmpeg-progress-yield ffmpeg -n -i "$fileSrc" "$fileDst"
+				fi
+*/
