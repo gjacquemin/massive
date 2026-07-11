@@ -2,3 +2,5 @@
 node_modules
 *.json
 sample_*.*
+
+!package.json
