@@ -199,12 +199,20 @@ if(Object.keys(programOptions).length == 0) {
             flagsChoices = [
                 {
                     value: {resample: "-1:'min(1080,ih)'"},
-                    name: "Limiter à 1080px en hauteur"
+                    name: "FullHD paysage (1080px max. de hauteur)"
                     
                 },
                 {
                     value: {resample: "'min(1080,iw)':-1"},
-                    name: "Limiter à 1080px en largeur"
+                    name: "FullHD portrait (1080px max. de largeur)"
+                },
+                {
+                    value: {resample: "5400:2700"},
+                    name: "VR (5400×2700 @2:1)"
+                },
+                {
+                    value: {resample: "4320:2160"},
+                    name: "VR (4320×2160 @2:1)"
                 }
             ];
         } else if(programOptions.split) {
