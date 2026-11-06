@@ -1,22 +1,340 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' massive-media: data:; media-src massive-media:; connect-src 'none'">
-<title>Massive</title><link rel="stylesheet" href="style.css"></head>
-<body>
-<header><div class="brand"><span class="logo">M</span><div><strong>MASSIVE</strong><small>v2.1.4</small></div></div><div class="head-actions"><span id="count">Aucun fichier</span><details class="app-menu"><summary>Fichier ▾</summary><div><button id="menu-file">Ajouter un fichier…</button><button id="menu-folder">Ajouter un dossier…</button><button id="menu-tree">Ajouter un dossier et ses sous-dossiers…</button><button id="history">Historique</button><button id="diagnostic">Installation</button></div></details></div></header>
-<div class="workspace">
-<aside class="library"><div class="section-head"><h2>Fichiers</h2><button id="clear" class="quiet">Vider</button></div><div class="add-actions"><button id="add">+ Fichiers</button><button id="add-folder">+ Dossiers</button></div><button id="add-tree">+ Dossiers &amp; sous-dossiers</button><label class="check trash-choice"><input id="trash" type="checkbox" checked> Mettre les originaux à la corbeille après réussite</label><div id="files" class="file-list"><div class="empty">Déposez des fichiers ici</div></div></aside>
-<main><div class="action-bar"><input id="action" type="hidden" value="trim"><div class="action-strip" role="group" aria-label="Traitement"><button type="button" class="action-button" data-action="trim" aria-pressed="true" aria-label="Raccourcir une vidéo" title="Raccourcir une vidéo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v18M18 3v18M3 8h6M15 16h6M9 12h6"/></svg><span>Raccourcir</span></button><button type="button" class="action-button" data-action="convert" aria-pressed="false" aria-label="Convertir une vidéo" title="Convertir une vidéo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h15l-4-4M20 17H5l4 4M20 7v5M4 17v-5"/></svg><span>Convertir</span></button><button type="button" class="action-button" data-action="concat" aria-pressed="false" aria-label="Concaténer plusieurs vidéos" title="Concaténer plusieurs vidéos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7v12H3zM14 6h7v12h-7zM10 12h4"/></svg><span>Concaténer</span></button><button type="button" class="action-button" data-action="split" aria-pressed="false" aria-label="Découper en scènes" title="Découper en scènes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 6h5v12H3zM16 6h5v12h-5z"/></svg><span>Découper</span></button><button type="button" class="action-button" data-action="resize" aria-pressed="false" aria-label="Recadrer une vidéo" title="Recadrer une vidéo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v15h15M3 6h15v15"/></svg><span>Recadrer</span></button><button type="button" class="action-button" data-action="aspect" aria-pressed="false" aria-label="Anamorphoser une vidéo" title="Anamorphoser une vidéo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h10v14H7zM2 12h5M17 12h5M4 10l-2 2 2 2M20 10l2 2-2 2"/></svg><span>Anamorphoser</span></button><button type="button" class="action-button" data-action="thumbnail" aria-pressed="false" aria-label="Créer une vignette" title="Créer une vignette"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 16l6-6 5 5 3-3 4 4M15 8h.01"/></svg><span>Vignette</span></button><button type="button" class="action-button" data-action="audio" aria-pressed="false" aria-label="Extraire ou convertir l’audio" title="Extraire ou convertir l’audio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13M9 8l11-2M9 18c0 4-6 4-6 1s6-4 6-1M20 16c0 4-6 4-6 1s6-4 6-1"/></svg><span>Audio</span></button><button type="button" class="action-button" data-action="image" aria-pressed="false" aria-label="Convertir une image" title="Convertir une image"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 16l6-6 5 5M16 8h2M15 17h6M19 15l2 2-2 2"/></svg><span>Image</span></button><button type="button" class="action-button" data-action="rename" aria-pressed="false" aria-label="Renommer les fichiers" title="Renommer les fichiers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h12M9 6v14M5 20h8M15 19l5-5 2 2-5 5h-2z"/></svg><span>Renommer</span></button></div></div>
-<section class="viewer"><div class="viewer-head"><span id="current-name">Aperçu du fichier sélectionné</span><button id="proxy" class="quiet">Créer un aperçu compatible</button></div><div class="screen"><video id="video" controls preload="metadata"></video><img id="image" alt="Aperçu"><div id="preview-empty">Sélectionnez un média<br><small>Vos fichiers restent sur votre ordinateur.</small></div></div></section>
-<section class="settings" id="process-settings" hidden></section>
-<section id="editor" class="editor" hidden>
-<div class="editor-heading"><strong id="editor-title">Raccourcir</strong><span id="playhead">00:00:00.000</span></div>
-<div id="trim-controls"><div class="trim-pair"><div class="trim-boundary"><span class="boundary-label">Début</span><div class="boundary-row"><input id="start-seconds" type="number" min="0" step="1" value="0" aria-label="Début en secondes" title="Secondes"><input id="start" value="00:00:00.000" aria-label="Début en timecode" title="Timecode HH:MM:SS.mmm"><button id="mark-in" title="Position actuelle [I]">Ici</button></div><input aria-label="Déplacer le début" id="start-range" type="range" min="0" max="1" step="0.01" value="0"></div><div class="trim-boundary"><span class="boundary-label">Fin</span><div class="boundary-row"><input id="end-seconds" type="number" min="0" step="1" value="0" aria-label="Fin en secondes" title="Secondes"><input id="end" value="00:00:00.000" aria-label="Fin en timecode" title="Timecode HH:MM:SS.mmm"><button id="mark-out" title="Position actuelle [O]">Ici</button></div><input aria-label="Déplacer le fin" id="end-range" type="range" min="0" max="1" step="0.01" value="0"></div></div><p id="range-summary" class="hint"></p><button id="apply-removals" class="primary">Appliquer à toute la liste et lancer le traitement</button></div>
-<div id="split-editor" hidden><input aria-label="Position de lecture" id="seek" type="range" min="0" max="1" step="0.01" value="0"><div class="segment-actions"><label>Timecode <input id="split-time" value="00:00:00.000"></label><button id="seek-time">Aller au timecode</button><button id="stamp-time">Position actuelle</button><button id="add-segment">+ Ajouter un segment</button><button id="update-segment">Fin du segment ici</button><button id="cut-here">Scinder ici</button><button id="clear-segments" class="quiet">Effacer les segments</button></div><div id="segments"></div></div></section>
-<section class="settings" id="settings"></section>
-<section class="destination"><div><p class="hint">Dates conservées ; tags et icônes Finder préservés sur macOS.</p></div><div><button id="output">Sortie : à côté des originaux</button><button id="reset-output" class="quiet" title="Réinitialiser le dossier">↺</button></div></section>
-<section class="journal"><div class="section-head"><h2>Journal</h2><span id="status">Prêt</span></div><div id="log" role="log" aria-live="polite">Choisissez des fichiers et une action.</div></section>
-</main></div>
-<footer><div class="progress-area"><div class="progress-track"><div id="progress"></div></div><span id="progress-label">Prêt pour un nouveau lot</span></div><button id="cancel" disabled>Annuler</button><button id="run" class="primary">Lancer le traitement <span>↗</span></button></footer>
-<dialog id="modal"><div class="section-head"><h2 id="modal-title"></h2><button id="close-modal">Fermer</button></div><div id="modal-body"></div></dialog>
-<script src="app.js"></script></body></html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' massive-media: data:; media-src massive-media:; connect-src 'none'"
+    />
+    <title>Massive</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="logo">M</span>
+        <div><strong>MASSIVE</strong><small>v2.1.5</small></div>
+      </div>
+      <div class="head-actions">
+        <span id="count">Aucun fichier</span>
+        <details class="app-menu">
+          <summary>Fichier ▾</summary>
+          <div>
+            <button id="menu-file">Ajouter un fichier…</button
+            ><button id="menu-folder">Ajouter un dossier…</button
+            ><button id="menu-tree">
+              Ajouter un dossier et ses sous-dossiers…</button
+            ><button id="history">Historique</button
+            ><button id="diagnostic">Installation</button>
+          </div>
+        </details>
+      </div>
+    </header>
+    <div class="workspace">
+      <aside class="library">
+        <div class="section-head">
+          <h2>Fichiers</h2>
+          <button id="clear" class="quiet">Vider</button>
+        </div>
+        <div class="add-actions">
+          <button id="add">+ Fichiers</button
+          ><button id="add-folder">+ Dossiers</button>
+        </div>
+        <button id="add-tree">+ Dossiers &amp; sous-dossiers</button
+        ><label class="check trash-choice"
+          ><input id="trash" type="checkbox" checked /> Mettre les originaux à
+          la corbeille après réussite</label
+        >
+        <div id="files" class="file-list">
+          <div class="empty">Déposez des fichiers ici</div>
+        </div>
+      </aside>
+      <main>
+        <div class="action-bar">
+          <input id="action" type="hidden" value="trim" />
+          <div class="action-strip" role="group" aria-label="Traitement">
+            <button
+              type="button"
+              class="action-button"
+              data-action="trim"
+              aria-pressed="true"
+              aria-label="Raccourcir une vidéo"
+              title="Raccourcir une vidéo"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 3v18M18 3v18M3 8h6M15 16h6M9 12h6" /></svg
+              ><span>Raccourcir</span></button
+            ><button
+              type="button"
+              class="action-button"
+              data-action="convert"
+              aria-pressed="false"
+              aria-label="Convertir une vidéo"
+              title="Convertir une vidéo"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 7h15l-4-4M20 17H5l4 4M20 7v5M4 17v-5" /></svg
+              ><span>Convertir</span></button
+            ><button
+              type="button"
+              class="action-button"
+              data-action="concat"
+              aria-pressed="false"
+              aria-label="Concaténer plusieurs vidéos"
+              title="Concaténer plusieurs vidéos"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 6h7v12H3zM14 6h7v12h-7zM10 12h4" /></svg
+              ><span>Concaténer</span></button
+            ><button
+              type="button"
+              class="action-button"
+              data-action="split"
+              aria-pressed="false"
+              aria-label="Découper en scènes"
+              title="Découper en scènes"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3v18M3 6h5v12H3zM16 6h5v12h-5z" /></svg
+              ><span>Découper</span></button
+            ><button
+              type="button"
+              class="action-button"
+              data-action="resize"
+              aria-pressed="false"
+              aria-label="Recadrer une vidéo"
+              title="Recadrer une vidéo"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 3v15h15M3 6h15v15" /></svg
+              ><span>Recadrer</span></button
+            ><button
+              type="button"
+              class="action-button"
+              data-action="aspect"
+              aria-pressed="false"
+              aria-label="Anamorphoser une vidéo"
+              title="Anamorphoser une vidéo"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M7 5h10v14H7zM2 12h5M17 12h5M4 10l-2 2 2 2M20 10l2 2-2 2"
+                /></svg
+              ><span>Anamorphoser</span></button
+            ><button
+              type="button"
+              class="action-button"
+              data-action="thumbnail"
+              aria-pressed="false"
+              aria-label="Créer une vignette"
+              title="Créer une vignette"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 4h18v16H3zM3 16l6-6 5 5 3-3 4 4M15 8h.01" /></svg
+              ><span>Vignette</span></button
+            ><button
+              type="button"
+              class="action-button"
+              data-action="audio"
+              aria-pressed="false"
+              aria-label="Extraire ou convertir l’audio"
+              title="Extraire ou convertir l’audio"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M9 18V5l11-2v13M9 8l11-2M9 18c0 4-6 4-6 1s6-4 6-1M20 16c0 4-6 4-6 1s6-4 6-1"
+                /></svg
+              ><span>Audio</span></button
+            ><button
+              type="button"
+              class="action-button"
+              data-action="image"
+              aria-pressed="false"
+              aria-label="Convertir une image"
+              title="Convertir une image"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M3 4h18v16H3zM3 16l6-6 5 5M16 8h2M15 17h6M19 15l2 2-2 2"
+                /></svg
+              ><span>Image</span></button
+            ><button
+              type="button"
+              class="action-button"
+              data-action="rename"
+              aria-pressed="false"
+              aria-label="Renommer les fichiers"
+              title="Renommer les fichiers"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 6h12M9 6v14M5 20h8M15 19l5-5 2 2-5 5h-2z" /></svg
+              ><span>Renommer</span>
+            </button>
+          </div>
+        </div>
+        <section class="viewer">
+          <div class="viewer-head">
+            <span id="current-name">Aperçu du fichier sélectionné</span
+            ><button id="proxy" class="quiet">
+              Créer un aperçu compatible
+            </button>
+          </div>
+          <div class="screen">
+            <video id="video" controls preload="metadata"></video
+            ><img id="image" alt="Aperçu" />
+            <div id="preview-empty">
+              Sélectionnez un média<br /><small
+                >Vos fichiers restent sur votre ordinateur.</small
+              >
+            </div>
+          </div>
+        </section>
+        <section class="settings" id="process-settings" hidden></section>
+        <section id="editor" class="editor" hidden>
+          <div class="editor-heading">
+            <strong id="editor-title">Raccourcir</strong
+            ><span id="playhead">00:00:00.000</span>
+          </div>
+          <div id="trim-controls">
+            <div class="trim-pair">
+              <div class="trim-boundary">
+                <span class="boundary-label">Début</span>
+                <div class="boundary-row">
+                  <input
+                    id="start-seconds"
+                    type="number"
+                    min="0"
+                    step="1"
+                    value="0"
+                    aria-label="Début en secondes"
+                    title="Secondes"
+                  /><input
+                    id="start"
+                    value="00:00:00.000"
+                    aria-label="Début en timecode"
+                    title="Timecode HH:MM:SS.mmm"
+                  /><button id="mark-in" title="Position actuelle [I]">
+                    Ici
+                  </button>
+                </div>
+                <input
+                  aria-label="Déplacer le début"
+                  id="start-range"
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value="0"
+                />
+              </div>
+              <div class="trim-boundary">
+                <span class="boundary-label">Fin</span>
+                <div class="boundary-row">
+                  <input
+                    id="end-seconds"
+                    type="number"
+                    min="0"
+                    step="1"
+                    value="0"
+                    aria-label="Fin en secondes"
+                    title="Secondes"
+                  /><input
+                    id="end"
+                    value="00:00:00.000"
+                    aria-label="Fin en timecode"
+                    title="Timecode HH:MM:SS.mmm"
+                  /><button id="mark-out" title="Position actuelle [O]">
+                    Ici
+                  </button>
+                </div>
+                <input
+                  aria-label="Déplacer le fin"
+                  id="end-range"
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value="0"
+                />
+              </div>
+            </div>
+            <p id="range-summary" class="hint"></p>
+            <button id="apply-removals" class="primary">
+              Appliquer à toute la liste et lancer le traitement
+            </button>
+          </div>
+          <div id="split-editor" hidden>
+            <input
+              aria-label="Position de lecture"
+              id="seek"
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value="0"
+            />
+            <div class="segment-actions">
+              <label
+                >Timecode <input id="split-time" value="00:00:00.000" /></label
+              ><button id="seek-time">Aller au timecode</button
+              ><button id="stamp-time">Position actuelle</button
+              ><button id="add-segment">+ Ajouter un segment</button
+              ><button id="update-segment">Fin du segment ici</button
+              ><button id="cut-here">Scinder ici</button
+              ><button id="clear-segments" class="quiet">
+                Effacer les segments
+              </button>
+            </div>
+            <div id="segments"></div>
+          </div>
+        </section>
+        <section class="settings" id="settings"></section>
+        <section class="destination">
+          <div>
+            <p class="hint">
+              Dates conservées ; tags et icônes Finder préservés sur macOS.
+            </p>
+          </div>
+          <div>
+            <button id="output">Sortie : à côté des originaux</button
+            ><button
+              id="reset-output"
+              class="quiet"
+              title="Réinitialiser le dossier"
+            >
+              ↺
+            </button>
+          </div>
+        </section>
+        <section class="journal">
+          <div class="section-head">
+            <h2>Journal</h2>
+            <span id="status">Prêt</span>
+          </div>
+          <div id="log" role="log" aria-live="polite">
+            Choisissez des fichiers et une action.
+          </div>
+        </section>
+      </main>
+    </div>
+    <footer>
+      <div class="progress-area">
+        <div class="progress-track"><div id="progress"></div></div>
+        <span id="progress-label">Prêt pour un nouveau lot</span>
+      </div>
+      <button id="cancel" disabled>Annuler</button
+      ><button id="run" class="primary">
+        Lancer le traitement <span>↗</span>
+      </button>
+    </footer>
+    <dialog id="modal">
+      <div class="section-head">
+        <h2 id="modal-title"></h2>
+        <button id="close-modal">Fermer</button>
+      </div>
+      <div id="modal-body"></div>
+    </dialog>
+    <script src="app.js"></script>
+  </body>
+</html>

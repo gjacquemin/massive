@@ -1,163 +1,1104 @@
-'use strict';
-const api=window.massive,$=id=>document.getElementById(id);
-const state={files:[],current:null,edits:{},busy:false,outputDir:'',script:'',segment:-1,previewSequence:0,defaultRemoval:null,platform:'darwin',presets:{sizes:[],ratios:[]}};
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const sec=s=>{const v=String(s).trim().replace(',','.');if(!/^\d+(?:\.\d+)?(?::\d+(?:\.\d+)?){0,2}$/.test(v))throw Error('Timecode invalide : '+v);const p=v.split(':').map(Number);if(p.length>1&&p.slice(1).some(x=>x>=60))throw Error('Timecode invalide');return p.reduce((a,b)=>a*60+b,0);};
-const tc=n=>{n=Math.max(0,Number(n)||0);return `${String(Math.floor(n/3600)).padStart(2,'0')}:${String(Math.floor(n/60)%60).padStart(2,'0')}:${(n%60).toFixed(3).padStart(6,'0')}`;};
-const current=()=>state.files.find(f=>f.path===state.current);
-function edit(){const f=current();if(!f)return null;return state.edits[f.path]??=(state.defaultRemoval?{start:state.defaultRemoval.start,end:Math.max(0,f.duration-state.defaultRemoval.end),segments:[]}:{start:0,end:f.duration||0,segments:[]});}
-function log(message,cls=''){const el=document.createElement('div');el.textContent=message;el.className=cls;$('log').append(el);while($('log').children.length>350)$('log').firstChild.remove();$('log').scrollTop=$('log').scrollHeight;}
-function guard(fn){return async(...args)=>{try{await fn(...args);}catch(e){log(e.message,'log-error');$('status').textContent='À vérifier';}};}
-function encodingState(){const defaults=$('opt-ffmpegDefaults')?.checked;for(const name of ['crf','videoMbps','bitrate'])if($('opt-'+name))$('opt-'+name).disabled=state.busy||defaults; if($('crf-value'))$('crf-value').textContent=$('opt-crf').value;}
-function setBusy(b){state.busy=b;$('run').disabled=b;$('cancel').disabled=!b;for(const id of ['add','add-folder','clear','action','add-tree','output','reset-output'])$(id).disabled=b;document.querySelectorAll('#settings input,#settings select,#settings button,#process-settings input,#process-settings select,#process-settings button,#editor input,#editor button').forEach(e=>e.disabled=b);$('trash').disabled=b||['rename','thumbnail'].includes($('action').value);document.querySelectorAll('[data-action]').forEach(el=>el.disabled=b);$('status').textContent=b?'Traitement en cours':'Prêt';encodingState();}
-function renderFiles(){
- $('count').textContent=`${state.files.length} fichier${state.files.length>1?'s':''}`;
- $('files').innerHTML=state.files.length?state.files.map((f,i)=>`<div class="file-row ${f.path===state.current?'active':''}" data-index="${i}" draggable="${!state.busy}"><span class="file-icon">${{video:'▶',audio:'♫',image:'▧'}[f.kind]||'◇'}</span><div class="file-details"><span class="file-name" title="${esc(f.path)}">${esc(f.name)}</span><span class="file-info">${f.width?`${f.width} × ${f.height} · `:''}${f.duration?tc(f.duration).split('.')[0]+' · ':''}${(f.size/1048576).toFixed(1)} Mo</span></div><div class="file-buttons"><button data-reveal-file="1" title="${state.platform==='darwin'?'Révéler dans le Finder':'Afficher dans l’Explorateur'}" aria-label="Afficher le fichier">↗</button><button data-move="-1" title="Monter">▲</button><button data-move="1" title="Descendre">▼</button><button data-remove="1" title="Retirer de la liste">×</button></div></div>`).join(''):'<div class="empty">Déposez des fichiers ici</div>';
+/**
+ * Interface de Massive : sélection des médias, édition et lancement des lots.
+ * Les chemins identifient les fichiers ; les réglages de coupe sont conservés par fichier.
+ * Les accès disque et les traitements passent exclusivement par window.massive (preload).
+ */
+"use strict";
+const api = window.massive,
+  $ = (id) => document.getElementById(id);
+const state = {
+  files: [],
+  current: null,
+  edits: {},
+  busy: false,
+  outputDir: "",
+  script: "",
+  segment: -1,
+  previewSequence: 0,
+  defaultRemoval: null,
+  platform: "darwin",
+  presets: { sizes: [], ratios: [] },
+};
+const esc = (s) =>
+  String(s ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+const sec = (s) => {
+  const v = String(s).trim().replace(",", ".");
+  if (!/^\d+(?:\.\d+)?(?::\d+(?:\.\d+)?){0,2}$/.test(v))
+    throw Error("Timecode invalide : " + v);
+  const p = v.split(":").map(Number);
+  if (p.length > 1 && p.slice(1).some((x) => x >= 60))
+    throw Error("Timecode invalide");
+  return p.reduce((a, b) => a * 60 + b, 0);
+};
+const tc = (n) => {
+  n = Math.max(0, Number(n) || 0);
+  return `${String(Math.floor(n / 3600)).padStart(2, "0")}:${String(Math.floor(n / 60) % 60).padStart(2, "0")}:${(n % 60).toFixed(3).padStart(6, "0")}`;
+};
+const current = () => state.files.find((f) => f.path === state.current);
+// Crée à la demande les réglages du fichier sélectionné, sans toucher aux autres médias.
+function edit() {
+  const f = current();
+  if (!f) return null;
+  return (state.edits[f.path] ??= state.defaultRemoval
+    ? {
+        start: state.defaultRemoval.start,
+        end: Math.max(0, f.duration - state.defaultRemoval.end),
+        segments: [],
+      }
+    : { start: 0, end: f.duration || 0, segments: [] });
 }
-async function addPaths(paths,recursive=false){if(!paths.length)return;log('Analyse de la sélection…');const list=await api.scan(paths,recursive);for(const f of list)if(!state.files.some(x=>x.path===f.path))state.files.push(f);renderFiles();if(!state.current&&state.files.length)await select(state.files[0].path);log(`${list.length} média(s) chargé(s).`);}
-async function select(p){pendingSeek=null;state.current=p;state.segment=-1;renderFiles();renderEditor();renderSettings();const f=current();$('current-name').textContent=f?.name||'Aperçu du fichier sélectionné';const seq=++state.previewSequence;$('video').pause();$('video').removeAttribute('src');$('video').load();$('video').style.display='none';$('image').style.display='none';$('preview-empty').style.display='block';if(!f)return;
- const url=await api.preview(p);if(seq!==state.previewSequence)return;
- if(f.kind==='image'){$('image').src=url;$('image').style.display='block';}else{$('video').src=url;$('video').style.display='block';}$('preview-empty').style.display='none';
+function log(message, cls = "") {
+  const el = document.createElement("div");
+  el.textContent = message;
+  el.className = cls;
+  $("log").append(el);
+  while ($("log").children.length > 350) $("log").firstChild.remove();
+  $("log").scrollTop = $("log").scrollHeight;
 }
-function renderEditor(){const f=current(),e=edit(),action=$('action').value;$('editor').hidden=!f||f.kind!=='video'||!['trim','split'].includes(action);if(!e)return;$('editor-title').textContent=action==='split'?'Segments':'Raccourcir';$('trim-controls').hidden=action!=='trim';$('split-editor').hidden=action!=='split';
- for(const id of ['seek','start-range','end-range'])$(id).max=f.duration||1;
- $('start-seconds').value=Number(e.start.toFixed(3));$('end-seconds').value=Number(e.end.toFixed(3));$('start').value=tc(e.start);$('end').value=tc(e.end);$('start-range').value=e.start;$('end-range').value=e.end;
- $('range-summary').textContent=`${tc(Math.max(0,e.end-e.start))} conservé · Réglages propres au fichier sélectionné.`;
- renderSegments();
+// Transforme les erreurs des actions d’interface en messages visibles dans le journal.
+function guard(fn) {
+  return async (...args) => {
+    try {
+      await fn(...args);
+    } catch (e) {
+      log(e.message, "log-error");
+      $("status").textContent = "À vérifier";
+    }
+  };
 }
-function renderSegments(){const e=edit();$('segments').innerHTML=(e?.segments||[]).map((s,i)=>`<div class="segment ${i===state.segment?'selected':''}" data-seg="${i}"><span class="num">${String(i+1).padStart(2,'0')}</span><input data-field="start" aria-label="Début segment ${i+1}" value="${tc(s.start)}"><span>→</span><input data-field="end" aria-label="Fin segment ${i+1}" value="${tc(s.end)}"><button data-edit="1">Éditer</button><button data-delete="1">×</button></div>`).join('');}
-function validRange(start,end){const f=current();if(!f||start<0||end<=start||end>f.duration+.05)throw Error('Le début doit précéder la fin, dans la durée de la vidéo.');}
-function updateRange(start,end,seekTo){validRange(start,end);Object.assign(edit(),{start,end});renderEditor();if(seekTo!==undefined)seekVideo(seekTo);}
-let pendingSeek=null;
-function seekVideo(t){
- t=Math.max(0,Math.min(current()?.duration||0,t));pendingSeek=t;
- $('video').pause();$('playhead').textContent=tc(t);$('seek').value=t;$('split-time').value=tc(t);
- if($('video').readyState>=1){$('video').currentTime=t;pendingSeek=null;}
+function encodingState() {
+  const defaults = $("opt-ffmpegDefaults")?.checked;
+  for (const name of ["crf", "videoMbps", "bitrate"])
+    if ($("opt-" + name)) $("opt-" + name).disabled = state.busy || defaults;
+  if ($("crf-value")) $("crf-value").textContent = $("opt-crf").value;
 }
-$('video').addEventListener('loadedmetadata',()=>{if(pendingSeek!==null){const t=pendingSeek;pendingSeek=null;seekVideo(t);}});
-
-const field=(name,label,type='text',value='')=>`<label>${label}<input id="opt-${name}" type="${type}" value="${esc(value)}"></label>`;
-const selectField=(name,label,choices)=>`<label>${label}<select id="opt-${name}">${choices.map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></label>`;
-const check=(name,label,checked=false)=>`<label class="check"><input id="opt-${name}" type="checkbox" ${checked?'checked':''}> ${label}</label>`;
-let settingsMemory={},settingsAction=null;
-let trashPreference=true;
-$('trash').onchange=()=>{trashPreference=$('trash').checked;};
-function saveSettings(){if(!settingsAction)return;const saved=settingsMemory[settingsAction]??={};document.querySelectorAll('#settings input,#settings select,#process-settings input,#process-settings select').forEach(el=>saved[el.id]=el.type==='checkbox'?el.checked:el.value);}
-function renderSettings(){
- saveSettings();$('process-settings').replaceChildren();const a=$('action').value;settingsAction=a;let html='',hint='';
- const encoding=()=>selectField('codec','Codec',[['h264','H.264 · compatibilité'],['h265','H.265 · compression']])+`<label title="CRF faible = meilleure qualité / fichier plus gros. Sans réencodage, les flux doivent être compatibles MP4.">Qualité CRF <output id="crf-value">22</output><input id="opt-crf" type="range" min="0" max="51" step="1" value="22"></label>`+(state.platform==='darwin'?check('hardware','Accélération matérielle macOS',true):'')+(state.platform==='darwin'?field('videoMbps','Débit matériel (Mbit/s)','number',8):'')+field('bitrate','Débit audio (kbit/s)','number',192);
- if(a==='convert'){html=encoding()+check('remux','Changer seulement le conteneur');hint='';}
- if(a==='trim'||a==='split'){html=encoding()+check('fast','Coupe rapide sans réencodage',true);hint='En mode rapide, les flux sont copiés sans réencodage : l’accélération matérielle n’intervient pas. Décochez la coupe rapide pour réencoder et couper précisément.';}
- if(a==='split'){html+=selectField('splitMode','Créer les segments',[['black','Détection de noirs'],['manual','Segments manuels'],['chapters','Chapitres du fichier']])+field('threshold','Seuil noir (0–1)','number',.1)+field('minBlack','Noir minimum (s)','number',.2)+'<button id="detect">Charger / détecter les segments</button>';hint+=' Les détections sont modifiables dans l’éditeur ; la coupe est placée au milieu des noirs.';}
- if(a==='concat'){html=encoding()+check('normalize','Harmoniser les vidéos',true)+field('width','Largeur','number',1920)+field('height','Hauteur','number',1080);hint='Ordre de la colonne de gauche. Harmonisation : 30 i/s, audio stéréo 48 kHz, bandes si nécessaire ; silence ajouté aux clips sans audio. Dates du premier fichier, réunion des tags. Sous-titres exclus de la concaténation.';}
- if(a==='resize'){html=encoding()+field('width','Largeur','number',1920)+field('height','Hauteur','number',1080)+selectField('fit','Ajustement',[['contain','Tout montrer + bandes'],['cover','Remplir en recadrant'],['stretch','Étirer']]);hint='Dimensions paires. Le recadrage est centré.';}
- if(a==='aspect'){html=encoding()+field('ratio','Ratio d’affichage','text','16:9');hint='Corrige le ratio d’affichage. Pour recadrer ou ajouter des bandes, choisissez « Recadrer une vidéo ».';}
- if(a==='audio'){html=selectField('format','Format',[['mp3','MP3'],['wav','WAV PCM 24 bits'],['flac','FLAC'],['m4a','M4A / AAC']])+field('bitrate','Débit (kbit/s)','number',192)+field('audioTrack','Piste audio (à partir de 0)','number',0)+check('audioCopy','Extraire sans réencodage');hint='Le même indice de piste est utilisé pour le lot. En copie, l’extension suit le codec d’origine.';}
- if(a==='image'){html=selectField('format','Format',[['jpg','JPEG'],['png','PNG'],['webp','WebP'],['tiff','TIFF'],['avif','AVIF']])+field('quality','Qualité (1–100)','number',90)+field('background','Fond JPEG','color','#ffffff');hint='Orientation appliquée, métadonnées compatibles conservées. Images animées ou multipages refusées pour éviter une perte silencieuse.';}
- if(a==='thumbnail'){html=field('thumbnailTime','Timecode de la vignette','text','1')+'<button id="thumb-here">Utiliser la position de lecture</button>'+(state.platform==='darwin'?check('setIcon','Appliquer comme icône Finder',true):'')+check('keepThumbnail','Conserver le fichier JPEG',false);hint='Le même timecode s’applique au lot. Aucun recadrage automatique à 50 %.';}
- if(a==='rename'){html=selectField('renameMode','Règle',[['date','Nom d’après la date'],['custom','Mon script JavaScript']])+selectField('dateSource','Date utilisée',[['modified','Modification'],['birth','Création du fichier'],['media','Prise de vue (métadonnées)']])+field('prefix','Préfixe','text','')+check('utc','Heure UTC')+`<button id="pick-script">Choisir un script .cjs</button><button id="edit-script">Éditer mon script</button><button id="rename-preview">Aperçu des noms</button>`;hint='Nom : préfixe + YYYYMMDD HHmmss. Les collisions incrémentent les secondes du nom, sans changer les dates. Le script est votre code local de confiance.';}
- if(['convert','trim','split','concat','resize','aspect','audio'].includes(a))html+=check('ffmpegDefaults','Utiliser les paramètres de qualité par défaut de FFmpeg',true);
- html+=check('fullValidate','Vérifier aussi le décodage complet');
- $('settings').innerHTML=`<h3>Encodage et conteneur</h3><div class="fields">${html}</div><p class="hint">${esc(hint)}</p>`;
- for(const [id,value] of Object.entries(settingsMemory[a]||{})){const el=$(id);if(el){if(el.type==='checkbox')el.checked=value;else if(el.tagName!=='SELECT'||Array.from(el.options).some(x=>x.value===value))el.value=value;}}
-
- const processNames={split:['splitMode','threshold','minBlack'],concat:['normalize','width','height'],resize:['width','height','fit'],aspect:['ratio'],audio:['audioTrack'],image:['background'],thumbnail:['thumbnailTime','setIcon','keepThumbnail'],rename:['renameMode','dateSource','prefix','utc']}[a]||[];
- const titles={split:'Créer les segments',concat:'Harmoniser les vidéos',resize:'Dimensions et recadrage',aspect:'Anamorphose',audio:'Piste audio',image:'Fond de l’image',thumbnail:'Créer une vignette',rename:'Règles de renommage'};
- const panel=$('process-settings');panel.innerHTML=`<h3>${titles[a]||''}</h3><div class="fields"></div>`;const target=panel.querySelector('.fields');
- for(const name of processNames){const el=$('opt-'+name);if(el)target.append(el.closest('label'));}
- for(const id of ['detect','thumb-here','pick-script','edit-script','rename-preview'])if($(id))target.append($(id));
- panel.hidden=!target.children.length;
- if(!panel.hidden){const hint=$('settings').querySelector('.hint');panel.append(hint);}else if(a==='trim'){const hint=$('settings').querySelector('.hint');hint.textContent='En coupe rapide, les flux sont copiés sans réencodage ; la précision dépend des images clés.';}
- if(['thumbnail','rename'].includes(a)){target.append($('opt-fullValidate').closest('label'));$('settings').hidden=true;}else $('settings').hidden=false;
- for(const container of [$('settings'),panel]){const fields=container.querySelector('.fields');const checks=[...fields.querySelectorAll(':scope > .check')];if(checks.length){const group=document.createElement('div');group.className='checkbox-group';if(container===$('settings')){const priority=['opt-fast','opt-ffmpegDefaults'];checks.sort((a,b)=>{const rank=c=>{const i=priority.indexOf(c.querySelector('input').id);return i<0?priority.length:i;};return rank(a)-rank(b);});}checks.forEach(c=>group.append(c));fields.append(group);}}
- if(a==='resize'||a==='aspect'){
-  const isSize=a==='resize',list=state.presets[isSize?'sizes':'ratios']||[];
-  const label=document.createElement('label');label.textContent='Préréglage';const sel=document.createElement('select');sel.id='preset';sel.innerHTML='<option value="">Personnalisé</option>'+list.map((x,i)=>`<option value="${i}">${esc(x.label)}</option>`).join('');label.append(sel);target.prepend(label);
-  sel.onchange=()=>{if(sel.value==='')return;const v=list[Number(sel.value)];if(isSize){$('opt-width').value=v.width;$('opt-height').value=v.height;}else $('opt-ratio').value=v.ratio;};
-  const button=document.createElement('button');button.textContent='Éditer les presets JSON';button.onclick=guard(()=>api.editScript(state.presetsPath));target.append(button);
- }
-
- if($('opt-fast')&&current()?.kind==='video'&&!/\.mp4$/i.test(current().path))$('opt-fast').checked=false;
- if($('opt-ffmpegDefaults'))$('opt-ffmpegDefaults').onchange=encodingState;if($('opt-crf'))$('opt-crf').oninput=encodingState;encodingState();
- $('trash').disabled=state.busy||['rename','thumbnail'].includes(a);$('trash').checked=!['rename','thumbnail'].includes(a)&&trashPreference;
- if($('detect'))$('detect').onclick=guard(async()=>{const f=current();if(!f||f.kind!=='video')throw Error('Sélectionnez une vidéo');const mode=$('opt-splitMode').value;let list;
-  if(mode==='manual'){log('Utilisez Ajouter un segment, ou Scinder ici.');return;}
-  if(mode==='chapters'){list=f.chapters||[];if(!list.length)throw Error('Cette vidéo ne contient aucun chapitre');}
-  else{setBusy(true);try{list=await api.black(f.path,{threshold:$('opt-threshold').value,minBlack:$('opt-minBlack').value});}finally{setBusy(false);}}
-  edit().segments=list.map(s=>({start:s.start,end:s.end}));state.segment=-1;renderSegments();log(`${list.length} segments chargés pour ${f.name}`);
- });
- if($('thumb-here'))$('thumb-here').onclick=()=>{$('opt-thumbnailTime').value=tc($('video').currentTime);};
- if($('pick-script'))$('pick-script').onclick=guard(async()=>{const p=await api.pick('script');if(p[0]){state.script=p[0];log('Script : '+state.script);}});
- if($('edit-script'))$('edit-script').onclick=guard(()=>api.editScript(state.script));
- if($('rename-preview'))$('rename-preview').onclick=guard(async()=>{const p=await api.renamePlan(compatible().map(f=>f.path),options());showModal('Aperçu du renommage',`<table class="rename-preview"><thead><tr><th>Avant</th><th>Après</th></tr></thead><tbody>${p.map(x=>`<tr><td>${esc(x.from.split('/').pop())}</td><td>${esc(x.to.split('/').pop())}</td></tr>`).join('')}</tbody></table>`);});
- setBusy(state.busy);
+// Verrouille les commandes qui pourraient modifier un lot pendant son exécution.
+function setBusy(b) {
+  state.busy = b;
+  $("run").disabled = b;
+  $("cancel").disabled = !b;
+  for (const id of [
+    "add",
+    "add-folder",
+    "clear",
+    "action",
+    "add-tree",
+    "output",
+    "reset-output",
+  ])
+    $(id).disabled = b;
+  document
+    .querySelectorAll(
+      "#settings input,#settings select,#settings button,#process-settings input,#process-settings select,#process-settings button,#editor input,#editor button",
+    )
+    .forEach((e) => (e.disabled = b));
+  $("trash").disabled =
+    b || ["rename", "thumbnail"].includes($("action").value);
+  document.querySelectorAll("[data-action]").forEach((el) => (el.disabled = b));
+  $("status").textContent = b ? "Traitement en cours" : "Prêt";
+  encodingState();
 }
-function compatible(){const a=$('action').value;return state.files.filter(f=>a==='rename'?true:a==='image'?f.kind==='image':a==='audio'?['audio','video'].includes(f.kind):f.kind==='video');}
-function options(){
- if(['trim','split'].includes($('action').value)&&current()?.kind==='video'){if($('action').value==='trim')validRange(sec($('start').value),sec($('end').value));for(const row of document.querySelectorAll('.segment')){const start=sec(row.querySelector('[data-field=start]').value),end=sec(row.querySelector('[data-field=end]').value);validRange(start,end);}}
- if($('action').value==='trim'&&current()?.kind==='video')validateTrimInputs();
- const o={action:$('action').value,trash:$('trash').checked,outputDir:state.outputDir,script:state.script,perFile:{}};
- document.querySelectorAll('#settings input,#settings select,#process-settings input,#process-settings select').forEach(el=>{if(!el.id.startsWith('opt-'))return;o[el.id.slice(4)]=el.type==='checkbox'?el.checked:el.value;});
- if(o.action==='thumbnail'&&state.platform!=='darwin'){o.setIcon=false;if(!o.keepThumbnail)throw Error('Cochez « Conserver le fichier JPEG » pour enregistrer la vignette.');}
- if(o.action==='trim')for(const f of compatible()){const e=state.edits[f.path]|| (state.defaultRemoval?{start:state.defaultRemoval.start,end:f.duration-state.defaultRemoval.end}:{start:0,end:f.duration});o.perFile[f.path]={start:e.start,end:e.end,...(!/\.mp4$/i.test(f.path)?{fast:false}:{})};}
- if(o.action==='split')for(const f of compatible()){const segments=state.edits[f.path]?.segments;o.perFile[f.path]=!/\.mp4$/i.test(f.path)?{fast:false}:{};if(segments?.length)Object.assign(o.perFile[f.path],{splitMode:'manual',segments});else if(o.splitMode==='manual')throw Error(`Ajoutez des segments pour ${f.name}`);}
- return o;
+function renderFiles() {
+  $("count").textContent =
+    `${state.files.length} fichier${state.files.length > 1 ? "s" : ""}`;
+  $("files").innerHTML = state.files.length
+    ? state.files
+        .map(
+          (f, i) =>
+            `<div class="file-row ${f.path === state.current ? "active" : ""}" data-index="${i}" draggable="${!state.busy}"><span class="file-icon">${{ video: "▶", audio: "♫", image: "▧" }[f.kind] || "◇"}</span><div class="file-details"><span class="file-name" title="${esc(f.path)}">${esc(f.name)}</span><span class="file-info">${f.width ? `${f.width} × ${f.height} · ` : ""}${f.duration ? tc(f.duration).split(".")[0] + " · " : ""}${(f.size / 1048576).toFixed(1)} Mo</span></div><div class="file-buttons"><button data-reveal-file="1" title="${state.platform === "darwin" ? "Révéler dans le Finder" : "Afficher dans l’Explorateur"}" aria-label="Afficher le fichier">↗</button><button data-move="-1" title="Monter">▲</button><button data-move="1" title="Descendre">▼</button><button data-remove="1" title="Retirer de la liste">×</button></div></div>`,
+        )
+        .join("")
+    : '<div class="empty">Déposez des fichiers ici</div>';
 }
-function showModal(title,html){$('modal-title').textContent=title;$('modal-body').innerHTML=html;if(!$('modal').open)$('modal').showModal();}
-$('close-modal').onclick=()=>$('modal').close();
-$('add').onclick=guard(async()=>addPaths(await api.pick('files')));$('add-folder').onclick=guard(async()=>addPaths(await api.pick('folders')));
-$('add-tree').onclick=guard(async()=>addPaths(await api.pick('folders'),true));
-for(const [menu,button] of [['menu-file','add'],['menu-folder','add-folder'],['menu-tree','add-tree']])$(menu).onclick=()=>{document.querySelector('.app-menu').open=false;$(button).click();};
-$('clear').onclick=guard(async()=>{state.files=[];state.current=null;state.edits={};state.defaultRemoval=null;await select(null);});
-function chooseAction(value){if(state.busy)return;$('action').value=value;document.querySelectorAll('[data-action]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.action===value)));state.segment=-1;renderEditor();renderSettings();}
-document.querySelector('.action-strip').onclick=event=>{const button=event.target.closest('[data-action]');if(button)chooseAction(button.dataset.action);};
-$('files').onclick=guard(async event=>{const row=event.target.closest('.file-row');if(!row)return;const i=Number(row.dataset.index);if(event.target.dataset.revealFile){await api.reveal(state.files[i].path);return;}if(event.target.dataset.remove){if(state.busy)return;const was=state.files[i].path===state.current;delete state.edits[state.files[i].path];state.files.splice(i,1);if(was)await select(state.files[0]?.path||null);else renderFiles();return;}if(event.target.dataset.move){if(state.busy)return;const j=i+Number(event.target.dataset.move);if(j>=0&&j<state.files.length)[state.files[i],state.files[j]]=[state.files[j],state.files[i]];renderFiles();return;}await select(state.files[i].path);});
-let dragIndex=-1;
-$('files').ondragstart=e=>{if(state.busy){e.preventDefault();return;}const row=e.target.closest('.file-row');if(row){dragIndex=Number(row.dataset.index);e.dataTransfer.setData('application/x-massive-row',String(dragIndex));}};
-$('files').ondragover=e=>e.preventDefault();
-$('files').ondrop=e=>{if(!e.dataTransfer.types.includes('application/x-massive-row'))return;e.preventDefault();e.stopPropagation();const row=e.target.closest('.file-row');if(row&&!state.busy){const to=Number(row.dataset.index);const [f]=state.files.splice(dragIndex,1);state.files.splice(to,0,f);renderFiles();}};
-window.ondragover=e=>{e.preventDefault();if(e.dataTransfer.types.includes('Files'))document.body.classList.add('drop-active');};window.ondragleave=e=>{if(!e.relatedTarget)document.body.classList.remove('drop-active');};api.onDrop(guard(async ({paths,error})=>{
- document.body.classList.remove('drop-active');
- if(error)throw Error(error);
- if(state.busy)throw Error('Attendez la fin du traitement avant d’ajouter des fichiers.');
- await addPaths(paths);
-}));
-$('start-seconds').onchange=guard(()=>updateRange(sec($('start-seconds').value),edit().end,sec($('start-seconds').value)));
-$('end-seconds').onchange=guard(()=>updateRange(edit().start,sec($('end-seconds').value),sec($('end-seconds').value)));
-$('start').onchange=guard(()=>updateRange(sec($('start').value),edit().end,sec($('start').value)));
-$('end').onchange=guard(()=>updateRange(edit().start,sec($('end').value),sec($('end').value)));
-$('start-range').oninput=guard(()=>{const t=Math.min(Number($('start-range').value),edit().end-.01);updateRange(t,edit().end,t);});
-$('end-range').oninput=guard(()=>{const t=Math.max(Number($('end-range').value),edit().start+.01);updateRange(edit().start,t,t);});
-$('mark-in').onclick=guard(()=>updateRange($('video').currentTime,edit().end));$('mark-out').onclick=guard(()=>updateRange(edit().start,$('video').currentTime));
-$('seek').oninput=()=>seekVideo(Number($('seek').value));$('seek-time').onclick=guard(()=>seekVideo(sec($('split-time').value)));$('stamp-time').onclick=()=>{$('split-time').value=tc($('video').currentTime);};
-$('video').ontimeupdate=()=>{const t=pendingSeek??$('video').currentTime;$('playhead').textContent=tc(t);$('seek').value=t;};
-$('video').onerror=()=>log('Lecture directe indisponible. Cliquez sur « Créer un aperçu compatible ».','log-error');
-$('proxy').onclick=guard(async()=>{if(!current()||current().kind!=='video')return;const p=state.current;log('Préparation de l’aperçu…');$('proxy').disabled=true;try{const url=await api.preview(p,true);if(state.current===p){pendingSeek=pendingSeek??$('video').currentTime;$('video').src=url;$('video').style.display='block';$('preview-empty').style.display='none';}}finally{$('proxy').disabled=false;}});
-function validateTrimInputs(){
- const start=sec($('start-seconds').value),end=sec($('end-seconds').value);
- validRange(start,end);validRange(sec($('start').value),sec($('end').value));
- Object.assign(edit(),{start,end});
+async function addPaths(paths, recursive = false) {
+  if (!paths.length) return;
+  log("Analyse de la sélection…");
+  const list = await api.scan(paths, recursive);
+  for (const f of list)
+    if (!state.files.some((x) => x.path === f.path)) state.files.push(f);
+  renderFiles();
+  if (!state.current && state.files.length) await select(state.files[0].path);
+  log(`${list.length} média(s) chargé(s).`);
 }
-$('apply-removals').onclick=guard(async()=>{validateTrimInputs();const start=edit().start,end=current().duration-edit().end;for(const f of state.files.filter(f=>f.kind==='video'))if(start+end>=f.duration)throw Error('Retrait trop long pour '+f.name);state.defaultRemoval={start,end};for(const f of state.files.filter(f=>f.kind==='video'))state.edits[f.path]={...(state.edits[f.path]||{segments:[]}),start,end:f.duration-end};renderEditor();log('Durées retirées appliquées à toutes les vidéos.');await launch();});
-$('add-segment').onclick=guard(()=>{const e=edit(),start=$('video').currentTime,end=current().duration;validRange(start,end);e.segments.push({start,end});state.segment=e.segments.length-1;renderSegments();});
-$('update-segment').onclick=guard(()=>{const e=edit();if(state.segment<0)throw Error('Sélectionnez un segment avec « Éditer »');const start=e.segments[state.segment].start,end=$('video').currentTime;validRange(start,end);e.segments[state.segment]={start,end};renderSegments();});
-$('cut-here').onclick=guard(()=>{const e=edit(),t=$('video').currentTime;if(!e.segments.length)e.segments=[{start:0,end:current().duration}];const i=e.segments.findIndex(s=>s.start<t&&s.end>t);if(i<0)throw Error('Position hors des segments');const s=e.segments[i];e.segments.splice(i,1,{start:s.start,end:t},{start:t,end:s.end});state.segment=-1;renderSegments();});
-$('clear-segments').onclick=()=>{edit().segments=[];state.segment=-1;renderSegments();};
-$('segments').onclick=guard(e=>{const row=e.target.closest('.segment');if(!row)return;const i=Number(row.dataset.seg);if(e.target.dataset.field){state.segment=i;seekVideo(sec(e.target.value));}if(e.target.dataset.delete){edit().segments.splice(i,1);state.segment=-1;renderSegments();}if(e.target.dataset.edit){state.segment=i;const s=edit().segments[i];seekVideo(s.start);renderSegments();}});
-$('segments').onchange=guard(e=>{const row=e.target.closest('.segment');if(!row||!e.target.dataset.field)return;const i=Number(row.dataset.seg),s={...edit().segments[i],[e.target.dataset.field]:sec(e.target.value)};validRange(s.start,s.end);edit().segments[i]=s;seekVideo(s[e.target.dataset.field]);renderSegments();});
-window.onkeydown=e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||state.busy||$('editor').hidden)return;if(e.key.toLowerCase()==='i')$('mark-in').click();if(e.key.toLowerCase()==='o')$('mark-out').click();};
-$('output').onclick=guard(async()=>{const p=await api.pick('output');if(p[0]){state.outputDir=p[0];$('output').textContent='Sortie : '+p[0];}});$('reset-output').onclick=()=>{state.outputDir='';$('output').textContent='Sortie : à côté des originaux';};
-async function launch(){if(state.busy)return;const list=compatible();if(!list.length)throw Error('Ajoutez des fichiers compatibles avec cette action');const opts=options();if(list.length<state.files.length)log(`${state.files.length-list.length} fichier(s) non compatible(s) ignoré(s).`);setBusy(true);try{await api.start(list.map(f=>f.path),opts);}catch(e){setBusy(false);throw e;}}
-$('run').onclick=guard(launch);
-$('cancel').onclick=guard(()=>api.cancel());
-$('diagnostic').onclick=guard(async()=>{document.querySelector('.app-menu').open=false;const s=await api.status();showModal('Installation et outils',s.checks.map(c=>`<div class="check-result">${c.ok?'✓':'⚠'} ${esc(c.name)}<small>${esc(c.detail)}</small></div>`).join('')+'<p>Si nécessaire, consultez le README : installation de FFmpeg et compilation du composant macOS.</p>');});
-$('history').onclick=guard(async()=>{document.querySelector('.app-menu').open=false;const jobs=await api.history();showModal('Historique des lots',jobs.length?jobs.map(j=>`<div class="history-item"><strong>${esc(j.options.action)} · ${new Date(j.date).toLocaleString('fr-FR')}</strong><p>${esc(j.status)} — ${j.results.filter(r=>r.status==='done').length}/${j.paths.length} réussi(s) ${esc(j.error||'')}</p>${!['rename','concat'].includes(j.options.action)?`<button data-resume="${j.id}">Reprendre les fichiers non terminés</button>`:''}${j.results.flatMap(r=>r.outputs||[]).slice(0,3).map(p=>`<button data-reveal="${esc(p)}">Voir ${esc(p.split('/').pop())}</button>`).join('')}</div>`).join(''):'Aucun lot exécuté.');});
-$('modal-body').onclick=guard(async e=>{if(e.target.dataset.reveal)await api.reveal(e.target.dataset.reveal);if(e.target.dataset.resume){setBusy(true);try{await api.resume(e.target.dataset.resume);$('modal').close();}catch(error){setBusy(false);throw error;}}});
-api.onEvent(e=>{if(e.type==='menu-action'&&!state.busy){$(e.id)?.click();}if(e.type==='incoming')guard(async()=>addPaths(await api.incoming()))();if(e.type==='log')log(e.message);if(e.type==='progress'){$('progress').style.width=`${e.progress*100}%`;}
- if(e.type==='start'){$('progress-label').textContent=`${e.index+1} / ${e.total} · ${e.source.split('/').pop()}`;$('progress').style.width='0%';}
- if(e.type==='item'){log(`${e.status==='done'?'✓':'✕'} ${e.source.split('/').pop()}${e.error?' — '+e.error:''}`,e.status==='done'?'log-success':'log-error');for(const p of e.outputs||[])log('  → '+p);}
- if(e.type==='finished'){if(e.options.action==='rename'||e.options.trash){const done=new Map(e.results.filter(r=>r.status==='done').map(r=>[r.source,r]));state.pendingRefresh=state.files.flatMap(f=>{const r=done.get(f.path);if(!r)return [f.path];return e.options.action==='rename'?r.outputs:[];});if(e.options.action==='concat'&&e.options.trash&&e.status==='done')state.pendingRefresh=state.files.filter(f=>!e.paths.includes(f.path)).map(f=>f.path);}
- $('progress').style.width=e.status==='done'?'100%':'0%';$('progress-label').textContent=e.status==='done'?'Lot terminé':e.status==='cancelled'?'Lot annulé':'Lot terminé avec erreurs';if(e.error)log(e.error,'log-error');log('Journal enregistré. L’historique permet de reprendre les fichiers non terminés.');}
- if(e.type==='fatal')log(e.error,'log-error');if(e.type==='idle'){setBusy(false);if(state.pendingRefresh){const paths=state.pendingRefresh;delete state.pendingRefresh;guard(async()=>{state.files=[];state.current=null;state.edits={};await select(null);if(paths.length)await addPaths(paths);})();}}
+// Le compteur d’aperçu empêche une réponse lente de remplacer un média sélectionné ensuite.
+async function select(p) {
+  pendingSeek = null;
+  state.current = p;
+  state.segment = -1;
+  renderFiles();
+  renderEditor();
+  renderSettings();
+  const f = current();
+  $("current-name").textContent = f?.name || "Aperçu du fichier sélectionné";
+  const seq = ++state.previewSequence;
+  $("video").pause();
+  $("video").removeAttribute("src");
+  $("video").load();
+  $("video").style.display = "none";
+  $("image").style.display = "none";
+  $("preview-empty").style.display = "block";
+  if (!f) return;
+  const url = await api.preview(p);
+  if (seq !== state.previewSequence) return;
+  if (f.kind === "image") {
+    $("image").src = url;
+    $("image").style.display = "block";
+  } else {
+    $("video").src = url;
+    $("video").style.display = "block";
+  }
+  $("preview-empty").style.display = "none";
+}
+function renderEditor() {
+  const f = current(),
+    e = edit(),
+    action = $("action").value;
+  $("editor").hidden =
+    !f || f.kind !== "video" || !["trim", "split"].includes(action);
+  if (!e) return;
+  $("editor-title").textContent =
+    action === "split" ? "Segments" : "Raccourcir";
+  $("trim-controls").hidden = action !== "trim";
+  $("split-editor").hidden = action !== "split";
+  for (const id of ["seek", "start-range", "end-range"])
+    $(id).max = f.duration || 1;
+  $("start-seconds").value = Number(e.start.toFixed(3));
+  $("end-seconds").value = Number(e.end.toFixed(3));
+  $("start").value = tc(e.start);
+  $("end").value = tc(e.end);
+  $("start-range").value = e.start;
+  $("end-range").value = e.end;
+  $("range-summary").textContent =
+    `${tc(Math.max(0, e.end - e.start))} conservé · Réglages propres au fichier sélectionné.`;
+  renderSegments();
+}
+function renderSegments() {
+  const e = edit();
+  $("segments").innerHTML = (e?.segments || [])
+    .map(
+      (s, i) =>
+        `<div class="segment ${i === state.segment ? "selected" : ""}" data-seg="${i}"><span class="num">${String(i + 1).padStart(2, "0")}</span><input data-field="start" aria-label="Début segment ${i + 1}" value="${tc(s.start)}"><span>→</span><input data-field="end" aria-label="Fin segment ${i + 1}" value="${tc(s.end)}"><button data-edit="1">Éditer</button><button data-delete="1">×</button></div>`,
+    )
+    .join("");
+}
+function validRange(start, end) {
+  const f = current();
+  if (!f || start < 0 || end <= start || end > f.duration + 0.05)
+    throw Error("Le début doit précéder la fin, dans la durée de la vidéo.");
+}
+function updateRange(start, end, seekTo) {
+  validRange(start, end);
+  Object.assign(edit(), { start, end });
+  renderEditor();
+  if (seekTo !== undefined) seekVideo(seekTo);
+}
+let pendingSeek = null;
+// Mémorise le saut si le lecteur n’a pas encore reçu les métadonnées.
+// La demande est réappliquée à loadedmetadata pour éviter un retour intempestif à zéro.
+function seekVideo(t) {
+  t = Math.max(0, Math.min(current()?.duration || 0, t));
+  pendingSeek = t;
+  $("video").pause();
+  $("playhead").textContent = tc(t);
+  $("seek").value = t;
+  $("split-time").value = tc(t);
+  if ($("video").readyState >= 1) {
+    $("video").currentTime = t;
+    pendingSeek = null;
+  }
+}
+$("video").addEventListener("loadedmetadata", () => {
+  if (pendingSeek !== null) {
+    const t = pendingSeek;
+    pendingSeek = null;
+    seekVideo(t);
+  }
 });
-guard(async()=>{const s=await api.status();state.script=s.script;state.platform=s.platform||'darwin';state.presets=s.presets||state.presets;state.presetsPath=s.presetsPath;renderSettings();const failed=s.checks.filter(c=>!c.ok);if(failed.length)log('Installation à compléter : '+failed.map(c=>c.name).join(', '),'log-error');await addPaths(await api.incoming());})();
+
+const field = (name, label, type = "text", value = "") =>
+  `<label>${label}<input id="opt-${name}" type="${type}" value="${esc(value)}"></label>`;
+const selectField = (name, label, choices) =>
+  `<label>${label}<select id="opt-${name}">${choices.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></label>`;
+const check = (name, label, checked = false) =>
+  `<label class="check"><input id="opt-${name}" type="checkbox" ${checked ? "checked" : ""}> ${label}</label>`;
+let settingsMemory = {},
+  settingsAction = null;
+let trashPreference = true;
+$("trash").onchange = () => {
+  trashPreference = $("trash").checked;
+};
+// Retient séparément les choix de chaque traitement avant de reconstruire ses champs.
+function saveSettings() {
+  if (!settingsAction) return;
+  const saved = (settingsMemory[settingsAction] ??= {});
+  document
+    .querySelectorAll(
+      "#settings input,#settings select,#process-settings input,#process-settings select",
+    )
+    .forEach(
+      (el) => (saved[el.id] = el.type === "checkbox" ? el.checked : el.value),
+    );
+}
+// Construit les réglages du traitement, puis sépare encodage et paramètres spécifiques.
+function renderSettings() {
+  saveSettings();
+  $("process-settings").replaceChildren();
+  const a = $("action").value;
+  settingsAction = a;
+  let html = "",
+    hint = "";
+  const encoding = () =>
+    selectField("codec", "Codec", [
+      ["h264", "H.264 · compatibilité"],
+      ["h265", "H.265 · compression"],
+    ]) +
+    `<label title="CRF faible = meilleure qualité / fichier plus gros. Sans réencodage, les flux doivent être compatibles MP4.">Qualité CRF <output id="crf-value">22</output><input id="opt-crf" type="range" min="0" max="51" step="1" value="22"></label>` +
+    (state.platform === "darwin"
+      ? check("hardware", "Accélération matérielle macOS", true)
+      : "") +
+    (state.platform === "darwin"
+      ? field("videoMbps", "Débit matériel (Mbit/s)", "number", 8)
+      : "") +
+    field("bitrate", "Débit audio (kbit/s)", "number", 192);
+  if (a === "convert") {
+    html = encoding() + check("remux", "Changer seulement le conteneur");
+    hint = "";
+  }
+  if (a === "trim" || a === "split") {
+    html = encoding() + check("fast", "Coupe rapide sans réencodage", true);
+    hint =
+      "En mode rapide, les flux sont copiés sans réencodage : l’accélération matérielle n’intervient pas. Décochez la coupe rapide pour réencoder et couper précisément.";
+  }
+  if (a === "split") {
+    html +=
+      selectField("splitMode", "Créer les segments", [
+        ["black", "Détection de noirs"],
+        ["manual", "Segments manuels"],
+        ["chapters", "Chapitres du fichier"],
+      ]) +
+      field("threshold", "Seuil noir (0–1)", "number", 0.1) +
+      field("minBlack", "Noir minimum (s)", "number", 0.2) +
+      '<button id="detect">Charger / détecter les segments</button>';
+    hint +=
+      " Les détections sont modifiables dans l’éditeur ; la coupe est placée au milieu des noirs.";
+  }
+  if (a === "concat") {
+    html =
+      encoding() +
+      check("normalize", "Harmoniser les vidéos", true) +
+      field("width", "Largeur", "number", 1920) +
+      field("height", "Hauteur", "number", 1080);
+    hint =
+      "Ordre de la colonne de gauche. Harmonisation : 30 i/s, audio stéréo 48 kHz, bandes si nécessaire ; silence ajouté aux clips sans audio. Dates du premier fichier, réunion des tags. Sous-titres exclus de la concaténation.";
+  }
+  if (a === "resize") {
+    html =
+      encoding() +
+      field("width", "Largeur", "number", 1920) +
+      field("height", "Hauteur", "number", 1080) +
+      selectField("fit", "Ajustement", [
+        ["contain", "Tout montrer + bandes"],
+        ["cover", "Remplir en recadrant"],
+        ["stretch", "Étirer"],
+      ]);
+    hint = "Dimensions paires. Le recadrage est centré.";
+  }
+  if (a === "aspect") {
+    html = encoding() + field("ratio", "Ratio d’affichage", "text", "16:9");
+    hint =
+      "Corrige le ratio d’affichage. Pour recadrer ou ajouter des bandes, choisissez « Recadrer une vidéo ».";
+  }
+  if (a === "audio") {
+    html =
+      selectField("format", "Format", [
+        ["mp3", "MP3"],
+        ["wav", "WAV PCM 24 bits"],
+        ["flac", "FLAC"],
+        ["m4a", "M4A / AAC"],
+      ]) +
+      field("bitrate", "Débit (kbit/s)", "number", 192) +
+      field("audioTrack", "Piste audio (à partir de 0)", "number", 0) +
+      check("audioCopy", "Extraire sans réencodage");
+    hint =
+      "Le même indice de piste est utilisé pour le lot. En copie, l’extension suit le codec d’origine.";
+  }
+  if (a === "image") {
+    html =
+      selectField("format", "Format", [
+        ["jpg", "JPEG"],
+        ["png", "PNG"],
+        ["webp", "WebP"],
+        ["tiff", "TIFF"],
+        ["avif", "AVIF"],
+      ]) +
+      field("quality", "Qualité (1–100)", "number", 90) +
+      field("background", "Fond JPEG", "color", "#ffffff");
+    hint =
+      "Orientation appliquée, métadonnées compatibles conservées. Images animées ou multipages refusées pour éviter une perte silencieuse.";
+  }
+  if (a === "thumbnail") {
+    html =
+      field("thumbnailTime", "Timecode de la vignette", "text", "1") +
+      '<button id="thumb-here">Utiliser la position de lecture</button>' +
+      (state.platform === "darwin"
+        ? check("setIcon", "Appliquer comme icône Finder", true)
+        : "") +
+      check("keepThumbnail", "Conserver le fichier JPEG", false);
+    hint =
+      "Le même timecode s’applique au lot. Aucun recadrage automatique à 50 %.";
+  }
+  if (a === "rename") {
+    html =
+      selectField("renameMode", "Règle", [
+        ["date", "Nom d’après la date"],
+        ["custom", "Mon script JavaScript"],
+      ]) +
+      selectField("dateSource", "Date utilisée", [
+        ["modified", "Modification"],
+        ["birth", "Création du fichier"],
+        ["media", "Prise de vue (métadonnées)"],
+      ]) +
+      field("prefix", "Préfixe", "text", "") +
+      check("keepOriginalName", "Garder le nom original comme préfixe") +
+      `<button id="pick-script">Choisir un script .cjs</button><button id="edit-script">Éditer mon script</button><button id="rename-preview">Aperçu des noms</button>`;
+    hint =
+      "Nom : préfixe + YYYYMMDD HHmmss. Les collisions incrémentent les secondes du nom, sans changer les dates. Le script est votre code local de confiance.";
+  }
+  if (
+    [
+      "convert",
+      "trim",
+      "split",
+      "concat",
+      "resize",
+      "aspect",
+      "audio",
+    ].includes(a)
+  )
+    html += check(
+      "ffmpegDefaults",
+      "Utiliser les paramètres de qualité par défaut de FFmpeg",
+      true,
+    );
+  html += check("fullValidate", "Vérifier aussi le décodage complet");
+  $("settings").innerHTML =
+    `<h3>Encodage et conteneur</h3><div class="fields">${html}</div><p class="hint">${esc(hint)}</p>`;
+  for (const [id, value] of Object.entries(settingsMemory[a] || {})) {
+    const el = $(id);
+    if (el) {
+      if (el.type === "checkbox") el.checked = value;
+      else if (
+        el.tagName !== "SELECT" ||
+        Array.from(el.options).some((x) => x.value === value)
+      )
+        el.value = value;
+    }
+  }
+
+  const processNames =
+    {
+      split: ["splitMode", "threshold", "minBlack"],
+      concat: ["normalize", "width", "height"],
+      resize: ["width", "height", "fit"],
+      aspect: ["ratio"],
+      audio: ["audioTrack"],
+      image: ["background"],
+      thumbnail: ["thumbnailTime", "setIcon", "keepThumbnail"],
+      rename: ["renameMode", "dateSource", "prefix", "keepOriginalName"],
+    }[a] || [];
+  const titles = {
+    split: "Créer les segments",
+    concat: "Harmoniser les vidéos",
+    resize: "Dimensions et recadrage",
+    aspect: "Anamorphose",
+    audio: "Piste audio",
+    image: "Fond de l’image",
+    thumbnail: "Créer une vignette",
+    rename: "Règles de renommage",
+  };
+  const panel = $("process-settings");
+  panel.innerHTML = `<h3>${titles[a] || ""}</h3><div class="fields"></div>`;
+  const target = panel.querySelector(".fields");
+  for (const name of processNames) {
+    const el = $("opt-" + name);
+    if (el) target.append(el.closest("label"));
+  }
+  for (const id of [
+    "detect",
+    "thumb-here",
+    "pick-script",
+    "edit-script",
+    "rename-preview",
+  ])
+    if ($(id)) target.append($(id));
+  panel.hidden = !target.children.length;
+  if (!panel.hidden) {
+    const hint = $("settings").querySelector(".hint");
+    panel.append(hint);
+  } else if (a === "trim") {
+    const hint = $("settings").querySelector(".hint");
+    hint.textContent =
+      "En coupe rapide, les flux sont copiés sans réencodage ; la précision dépend des images clés.";
+  }
+  if (["thumbnail", "rename"].includes(a)) {
+    target.append($("opt-fullValidate").closest("label"));
+    $("settings").hidden = true;
+  } else $("settings").hidden = false;
+  for (const container of [$("settings"), panel]) {
+    const fields = container.querySelector(".fields");
+    const checks = [...fields.querySelectorAll(":scope > .check")];
+    if (checks.length) {
+      const group = document.createElement("div");
+      group.className = "checkbox-group";
+      if (container === $("settings")) {
+        const priority = ["opt-fast", "opt-ffmpegDefaults"];
+        checks.sort((a, b) => {
+          const rank = (c) => {
+            const i = priority.indexOf(c.querySelector("input").id);
+            return i < 0 ? priority.length : i;
+          };
+          return rank(a) - rank(b);
+        });
+      }
+      checks.forEach((c) => group.append(c));
+      fields.append(group);
+    }
+  }
+  if (a === "resize" || a === "aspect") {
+    const isSize = a === "resize",
+      list = state.presets[isSize ? "sizes" : "ratios"] || [];
+    const label = document.createElement("label");
+    label.textContent = "Préréglage";
+    const sel = document.createElement("select");
+    sel.id = "preset";
+    sel.innerHTML =
+      '<option value="">Personnalisé</option>' +
+      list
+        .map((x, i) => `<option value="${i}">${esc(x.label)}</option>`)
+        .join("");
+    label.append(sel);
+    target.prepend(label);
+    sel.onchange = () => {
+      if (sel.value === "") return;
+      const v = list[Number(sel.value)];
+      if (isSize) {
+        $("opt-width").value = v.width;
+        $("opt-height").value = v.height;
+      } else $("opt-ratio").value = v.ratio;
+    };
+    const button = document.createElement("button");
+    button.textContent = "Éditer les presets JSON";
+    button.onclick = guard(() => api.editScript(state.presetsPath));
+    target.append(button);
+  }
+
+  if (
+    $("opt-fast") &&
+    current()?.kind === "video" &&
+    !/\.mp4$/i.test(current().path)
+  )
+    $("opt-fast").checked = false;
+  if ($("opt-ffmpegDefaults")) $("opt-ffmpegDefaults").onchange = encodingState;
+  if ($("opt-crf")) $("opt-crf").oninput = encodingState;
+  encodingState();
+  $("trash").disabled = state.busy || ["rename", "thumbnail"].includes(a);
+  $("trash").checked = !["rename", "thumbnail"].includes(a) && trashPreference;
+  if ($("detect"))
+    $("detect").onclick = guard(async () => {
+      const f = current();
+      if (!f || f.kind !== "video") throw Error("Sélectionnez une vidéo");
+      const mode = $("opt-splitMode").value;
+      let list;
+      if (mode === "manual") {
+        log("Utilisez Ajouter un segment, ou Scinder ici.");
+        return;
+      }
+      if (mode === "chapters") {
+        list = f.chapters || [];
+        if (!list.length) throw Error("Cette vidéo ne contient aucun chapitre");
+      } else {
+        setBusy(true);
+        try {
+          list = await api.black(f.path, {
+            threshold: $("opt-threshold").value,
+            minBlack: $("opt-minBlack").value,
+          });
+        } finally {
+          setBusy(false);
+        }
+      }
+      edit().segments = list.map((s) => ({ start: s.start, end: s.end }));
+      state.segment = -1;
+      renderSegments();
+      log(`${list.length} segments chargés pour ${f.name}`);
+    });
+  if ($("thumb-here"))
+    $("thumb-here").onclick = () => {
+      $("opt-thumbnailTime").value = tc($("video").currentTime);
+    };
+  if ($("pick-script"))
+    $("pick-script").onclick = guard(async () => {
+      const p = await api.pick("script");
+      if (p[0]) {
+        state.script = p[0];
+        log("Script : " + state.script);
+      }
+    });
+  if ($("edit-script"))
+    $("edit-script").onclick = guard(() => api.editScript(state.script));
+  if ($("rename-preview"))
+    $("rename-preview").onclick = guard(async () => {
+      const p = await api.renamePlan(
+        compatible().map((f) => f.path),
+        options(),
+      );
+      showModal(
+        "Aperçu du renommage",
+        `<table class="rename-preview"><thead><tr><th>Avant</th><th>Après</th></tr></thead><tbody>${p.map((x) => `<tr><td>${esc(x.from.split("/").pop())}</td><td>${esc(x.to.split("/").pop())}</td></tr>`).join("")}</tbody></table>`,
+      );
+    });
+  setBusy(state.busy);
+}
+function compatible() {
+  const a = $("action").value;
+  return state.files.filter((f) =>
+    a === "rename"
+      ? true
+      : a === "image"
+        ? f.kind === "image"
+        : a === "audio"
+          ? ["audio", "video"].includes(f.kind)
+          : f.kind === "video",
+  );
+}
+// Assemble la recette envoyée au moteur, avec les exceptions de chaque fichier.
+// Pour un lot mixte, les sources non MP4 sont réencodées même si la copie est cochée.
+function options() {
+  if (
+    ["trim", "split"].includes($("action").value) &&
+    current()?.kind === "video"
+  ) {
+    if ($("action").value === "trim")
+      validRange(sec($("start").value), sec($("end").value));
+    for (const row of document.querySelectorAll(".segment")) {
+      const start = sec(row.querySelector("[data-field=start]").value),
+        end = sec(row.querySelector("[data-field=end]").value);
+      validRange(start, end);
+    }
+  }
+  if ($("action").value === "trim" && current()?.kind === "video")
+    validateTrimInputs();
+  const o = {
+    action: $("action").value,
+    trash: $("trash").checked,
+    outputDir: state.outputDir,
+    script: state.script,
+    perFile: {},
+  };
+  document
+    .querySelectorAll(
+      "#settings input,#settings select,#process-settings input,#process-settings select",
+    )
+    .forEach((el) => {
+      if (!el.id.startsWith("opt-")) return;
+      o[el.id.slice(4)] = el.type === "checkbox" ? el.checked : el.value;
+    });
+  if (o.action === "thumbnail" && state.platform !== "darwin") {
+    o.setIcon = false;
+    if (!o.keepThumbnail)
+      throw Error(
+        "Cochez « Conserver le fichier JPEG » pour enregistrer la vignette.",
+      );
+  }
+  if (o.action === "trim")
+    for (const f of compatible()) {
+      const e =
+        state.edits[f.path] ||
+        (state.defaultRemoval
+          ? {
+              start: state.defaultRemoval.start,
+              end: f.duration - state.defaultRemoval.end,
+            }
+          : { start: 0, end: f.duration });
+      o.perFile[f.path] = {
+        start: e.start,
+        end: e.end,
+        ...(!/\.mp4$/i.test(f.path) ? { fast: false } : {}),
+      };
+    }
+  if (o.action === "split")
+    for (const f of compatible()) {
+      const segments = state.edits[f.path]?.segments;
+      o.perFile[f.path] = !/\.mp4$/i.test(f.path) ? { fast: false } : {};
+      if (segments?.length)
+        Object.assign(o.perFile[f.path], { splitMode: "manual", segments });
+      else if (o.splitMode === "manual")
+        throw Error(`Ajoutez des segments pour ${f.name}`);
+    }
+  return o;
+}
+function showModal(title, html) {
+  $("modal-title").textContent = title;
+  $("modal-body").innerHTML = html;
+  if (!$("modal").open) $("modal").showModal();
+}
+$("close-modal").onclick = () => $("modal").close();
+$("add").onclick = guard(async () => addPaths(await api.pick("files")));
+$("add-folder").onclick = guard(async () =>
+  addPaths(await api.pick("folders")),
+);
+$("add-tree").onclick = guard(async () =>
+  addPaths(await api.pick("folders"), true),
+);
+for (const [menu, button] of [
+  ["menu-file", "add"],
+  ["menu-folder", "add-folder"],
+  ["menu-tree", "add-tree"],
+])
+  $(menu).onclick = () => {
+    document.querySelector(".app-menu").open = false;
+    $(button).click();
+  };
+$("clear").onclick = guard(async () => {
+  state.files = [];
+  state.current = null;
+  state.edits = {};
+  state.defaultRemoval = null;
+  await select(null);
+});
+function chooseAction(value) {
+  if (state.busy) return;
+  $("action").value = value;
+  document
+    .querySelectorAll("[data-action]")
+    .forEach((button) =>
+      button.setAttribute(
+        "aria-pressed",
+        String(button.dataset.action === value),
+      ),
+    );
+  state.segment = -1;
+  renderEditor();
+  renderSettings();
+}
+document.querySelector(".action-strip").onclick = (event) => {
+  const button = event.target.closest("[data-action]");
+  if (button) chooseAction(button.dataset.action);
+};
+$("files").onclick = guard(async (event) => {
+  const row = event.target.closest(".file-row");
+  if (!row) return;
+  const i = Number(row.dataset.index);
+  if (event.target.dataset.revealFile) {
+    await api.reveal(state.files[i].path);
+    return;
+  }
+  if (event.target.dataset.remove) {
+    if (state.busy) return;
+    const was = state.files[i].path === state.current;
+    delete state.edits[state.files[i].path];
+    state.files.splice(i, 1);
+    if (was) await select(state.files[0]?.path || null);
+    else renderFiles();
+    return;
+  }
+  if (event.target.dataset.move) {
+    if (state.busy) return;
+    const j = i + Number(event.target.dataset.move);
+    if (j >= 0 && j < state.files.length)
+      [state.files[i], state.files[j]] = [state.files[j], state.files[i]];
+    renderFiles();
+    return;
+  }
+  await select(state.files[i].path);
+});
+let dragIndex = -1;
+$("files").ondragstart = (e) => {
+  if (state.busy) {
+    e.preventDefault();
+    return;
+  }
+  const row = e.target.closest(".file-row");
+  if (row) {
+    dragIndex = Number(row.dataset.index);
+    e.dataTransfer.setData("application/x-massive-row", String(dragIndex));
+  }
+};
+$("files").ondragover = (e) => e.preventDefault();
+$("files").ondrop = (e) => {
+  if (!e.dataTransfer.types.includes("application/x-massive-row")) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const row = e.target.closest(".file-row");
+  if (row && !state.busy) {
+    const to = Number(row.dataset.index);
+    const [f] = state.files.splice(dragIndex, 1);
+    state.files.splice(to, 0, f);
+    renderFiles();
+  }
+};
+window.ondragover = (e) => {
+  e.preventDefault();
+  if (e.dataTransfer.types.includes("Files"))
+    document.body.classList.add("drop-active");
+};
+window.ondragleave = (e) => {
+  if (!e.relatedTarget) document.body.classList.remove("drop-active");
+};
+api.onDrop(
+  guard(async ({ paths, error }) => {
+    document.body.classList.remove("drop-active");
+    if (error) throw Error(error);
+    if (state.busy)
+      throw Error(
+        "Attendez la fin du traitement avant d’ajouter des fichiers.",
+      );
+    await addPaths(paths);
+  }),
+);
+$("start-seconds").onchange = guard(() =>
+  updateRange(
+    sec($("start-seconds").value),
+    edit().end,
+    sec($("start-seconds").value),
+  ),
+);
+$("end-seconds").onchange = guard(() =>
+  updateRange(
+    edit().start,
+    sec($("end-seconds").value),
+    sec($("end-seconds").value),
+  ),
+);
+$("start").onchange = guard(() =>
+  updateRange(sec($("start").value), edit().end, sec($("start").value)),
+);
+$("end").onchange = guard(() =>
+  updateRange(edit().start, sec($("end").value), sec($("end").value)),
+);
+$("start-range").oninput = guard(() => {
+  const t = Math.min(Number($("start-range").value), edit().end - 0.01);
+  updateRange(t, edit().end, t);
+});
+$("end-range").oninput = guard(() => {
+  const t = Math.max(Number($("end-range").value), edit().start + 0.01);
+  updateRange(edit().start, t, t);
+});
+$("mark-in").onclick = guard(() =>
+  updateRange($("video").currentTime, edit().end),
+);
+$("mark-out").onclick = guard(() =>
+  updateRange(edit().start, $("video").currentTime),
+);
+$("seek").oninput = () => seekVideo(Number($("seek").value));
+$("seek-time").onclick = guard(() => seekVideo(sec($("split-time").value)));
+$("stamp-time").onclick = () => {
+  $("split-time").value = tc($("video").currentTime);
+};
+$("video").ontimeupdate = () => {
+  const t = pendingSeek ?? $("video").currentTime;
+  $("playhead").textContent = tc(t);
+  $("seek").value = t;
+};
+$("video").onerror = () =>
+  log(
+    "Lecture directe indisponible. Cliquez sur « Créer un aperçu compatible ».",
+    "log-error",
+  );
+$("proxy").onclick = guard(async () => {
+  if (!current() || current().kind !== "video") return;
+  const p = state.current;
+  log("Préparation de l’aperçu…");
+  $("proxy").disabled = true;
+  try {
+    const url = await api.preview(p, true);
+    if (state.current === p) {
+      pendingSeek = pendingSeek ?? $("video").currentTime;
+      $("video").src = url;
+      $("video").style.display = "block";
+      $("preview-empty").style.display = "none";
+    }
+  } finally {
+    $("proxy").disabled = false;
+  }
+});
+function validateTrimInputs() {
+  const start = sec($("start-seconds").value),
+    end = sec($("end-seconds").value);
+  validRange(start, end);
+  validRange(sec($("start").value), sec($("end").value));
+  Object.assign(edit(), { start, end });
+}
+// L’application au lot propage les durées retirées, pas une fin absolue identique.
+// Exemple : fin 117 s sur 120 s signifie retirer 3 s à chaque vidéo.
+$("apply-removals").onclick = guard(async () => {
+  validateTrimInputs();
+  const start = edit().start,
+    end = current().duration - edit().end;
+  for (const f of state.files.filter((f) => f.kind === "video"))
+    if (start + end >= f.duration)
+      throw Error("Retrait trop long pour " + f.name);
+  state.defaultRemoval = { start, end };
+  for (const f of state.files.filter((f) => f.kind === "video"))
+    state.edits[f.path] = {
+      ...(state.edits[f.path] || { segments: [] }),
+      start,
+      end: f.duration - end,
+    };
+  renderEditor();
+  log("Durées retirées appliquées à toutes les vidéos.");
+  await launch();
+});
+$("add-segment").onclick = guard(() => {
+  const e = edit(),
+    start = $("video").currentTime,
+    end = current().duration;
+  validRange(start, end);
+  e.segments.push({ start, end });
+  state.segment = e.segments.length - 1;
+  renderSegments();
+});
+$("update-segment").onclick = guard(() => {
+  const e = edit();
+  if (state.segment < 0) throw Error("Sélectionnez un segment avec « Éditer »");
+  const start = e.segments[state.segment].start,
+    end = $("video").currentTime;
+  validRange(start, end);
+  e.segments[state.segment] = { start, end };
+  renderSegments();
+});
+$("cut-here").onclick = guard(() => {
+  const e = edit(),
+    t = $("video").currentTime;
+  if (!e.segments.length) e.segments = [{ start: 0, end: current().duration }];
+  const i = e.segments.findIndex((s) => s.start < t && s.end > t);
+  if (i < 0) throw Error("Position hors des segments");
+  const s = e.segments[i];
+  e.segments.splice(i, 1, { start: s.start, end: t }, { start: t, end: s.end });
+  state.segment = -1;
+  renderSegments();
+});
+$("clear-segments").onclick = () => {
+  edit().segments = [];
+  state.segment = -1;
+  renderSegments();
+};
+$("segments").onclick = guard((e) => {
+  const row = e.target.closest(".segment");
+  if (!row) return;
+  const i = Number(row.dataset.seg);
+  if (e.target.dataset.field) {
+    state.segment = i;
+    seekVideo(sec(e.target.value));
+  }
+  if (e.target.dataset.delete) {
+    edit().segments.splice(i, 1);
+    state.segment = -1;
+    renderSegments();
+  }
+  if (e.target.dataset.edit) {
+    state.segment = i;
+    const s = edit().segments[i];
+    seekVideo(s.start);
+    renderSegments();
+  }
+});
+$("segments").onchange = guard((e) => {
+  const row = e.target.closest(".segment");
+  if (!row || !e.target.dataset.field) return;
+  const i = Number(row.dataset.seg),
+    s = {
+      ...edit().segments[i],
+      [e.target.dataset.field]: sec(e.target.value),
+    };
+  validRange(s.start, s.end);
+  edit().segments[i] = s;
+  seekVideo(s[e.target.dataset.field]);
+  renderSegments();
+});
+window.onkeydown = (e) => {
+  if (
+    /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) ||
+    state.busy ||
+    $("editor").hidden
+  )
+    return;
+  if (e.key.toLowerCase() === "i") $("mark-in").click();
+  if (e.key.toLowerCase() === "o") $("mark-out").click();
+};
+$("output").onclick = guard(async () => {
+  const p = await api.pick("output");
+  if (p[0]) {
+    state.outputDir = p[0];
+    $("output").textContent = "Sortie : " + p[0];
+  }
+});
+$("reset-output").onclick = () => {
+  state.outputDir = "";
+  $("output").textContent = "Sortie : à côté des originaux";
+};
+// Valide la sélection puis confie le travail au processus principal.
+// La progression et la fin arrivent ensuite par les événements IPC.
+async function launch() {
+  if (state.busy) return;
+  const list = compatible();
+  if (!list.length)
+    throw Error("Ajoutez des fichiers compatibles avec cette action");
+  const opts = options();
+  if (list.length < state.files.length)
+    log(
+      `${state.files.length - list.length} fichier(s) non compatible(s) ignoré(s).`,
+    );
+  setBusy(true);
+  try {
+    await api.start(
+      list.map((f) => f.path),
+      opts,
+    );
+  } catch (e) {
+    setBusy(false);
+    throw e;
+  }
+}
+$("run").onclick = guard(launch);
+$("cancel").onclick = guard(() => api.cancel());
+$("diagnostic").onclick = guard(async () => {
+  document.querySelector(".app-menu").open = false;
+  const s = await api.status();
+  showModal(
+    "Installation et outils",
+    s.checks
+      .map(
+        (c) =>
+          `<div class="check-result">${c.ok ? "✓" : "⚠"} ${esc(c.name)}<small>${esc(c.detail)}</small></div>`,
+      )
+      .join("") +
+      "<p>Si nécessaire, consultez le README : installation de FFmpeg et compilation du composant macOS.</p>",
+  );
+});
+$("history").onclick = guard(async () => {
+  document.querySelector(".app-menu").open = false;
+  const jobs = await api.history();
+  showModal(
+    "Historique des lots",
+    jobs.length
+      ? jobs
+          .map(
+            (j) =>
+              `<div class="history-item"><strong>${esc(j.options.action)} · ${new Date(j.date).toLocaleString("fr-FR")}</strong><p>${esc(j.status)} — ${j.results.filter((r) => r.status === "done").length}/${j.paths.length} réussi(s) ${esc(j.error || "")}</p>${!["rename", "concat"].includes(j.options.action) ? `<button data-resume="${j.id}">Reprendre les fichiers non terminés</button>` : ""}${j.results
+                .flatMap((r) => r.outputs || [])
+                .slice(0, 3)
+                .map(
+                  (p) =>
+                    `<button data-reveal="${esc(p)}">Voir ${esc(p.split("/").pop())}</button>`,
+                )
+                .join("")}</div>`,
+          )
+          .join("")
+      : "Aucun lot exécuté.",
+  );
+});
+$("modal-body").onclick = guard(async (e) => {
+  if (e.target.dataset.reveal) await api.reveal(e.target.dataset.reveal);
+  if (e.target.dataset.resume) {
+    setBusy(true);
+    try {
+      await api.resume(e.target.dataset.resume);
+      $("modal").close();
+    } catch (error) {
+      setBusy(false);
+      throw error;
+    }
+  }
+});
+// Réception des événements du moteur : progression, résultats, journal et état disponible.
+api.onEvent((e) => {
+  if (e.type === "menu-action" && !state.busy) {
+    $(e.id)?.click();
+  }
+  if (e.type === "incoming")
+    guard(async () => addPaths(await api.incoming()))();
+  if (e.type === "log") log(e.message);
+  if (e.type === "progress") {
+    $("progress").style.width = `${e.progress * 100}%`;
+  }
+  if (e.type === "start") {
+    $("progress-label").textContent =
+      `${e.index + 1} / ${e.total} · ${e.source.split("/").pop()}`;
+    $("progress").style.width = "0%";
+  }
+  if (e.type === "item") {
+    log(
+      `${e.status === "done" ? "✓" : "✕"} ${e.source.split("/").pop()}${e.error ? " — " + e.error : ""}`,
+      e.status === "done" ? "log-success" : "log-error",
+    );
+    for (const p of e.outputs || []) log("  → " + p);
+  }
+  if (e.type === "finished") {
+    if (e.options.action === "rename" || e.options.trash) {
+      const done = new Map(
+        e.results.filter((r) => r.status === "done").map((r) => [r.source, r]),
+      );
+      state.pendingRefresh = state.files.flatMap((f) => {
+        const r = done.get(f.path);
+        if (!r) return [f.path];
+        return e.options.action === "rename" ? r.outputs : [];
+      });
+      if (
+        e.options.action === "concat" &&
+        e.options.trash &&
+        e.status === "done"
+      )
+        state.pendingRefresh = state.files
+          .filter((f) => !e.paths.includes(f.path))
+          .map((f) => f.path);
+    }
+    $("progress").style.width = e.status === "done" ? "100%" : "0%";
+    $("progress-label").textContent =
+      e.status === "done"
+        ? "Lot terminé"
+        : e.status === "cancelled"
+          ? "Lot annulé"
+          : "Lot terminé avec erreurs";
+    if (e.error) log(e.error, "log-error");
+    log(
+      "Journal enregistré. L’historique permet de reprendre les fichiers non terminés.",
+    );
+  }
+  if (e.type === "fatal") log(e.error, "log-error");
+  if (e.type === "idle") {
+    setBusy(false);
+    if (state.pendingRefresh) {
+      const paths = state.pendingRefresh;
+      delete state.pendingRefresh;
+      guard(async () => {
+        state.files = [];
+        state.current = null;
+        state.edits = {};
+        await select(null);
+        if (paths.length) await addPaths(paths);
+      })();
+    }
+  }
+});
+guard(async () => {
+  const s = await api.status();
+  state.script = s.script;
+  state.platform = s.platform || "darwin";
+  state.presets = s.presets || state.presets;
+  state.presetsPath = s.presetsPath;
+  renderSettings();
+  const failed = s.checks.filter((c) => !c.ok);
+  if (failed.length)
+    log(
+      "Installation à compléter : " + failed.map((c) => c.name).join(", "),
+      "log-error",
+    );
+  await addPaths(await api.incoming());
+})();

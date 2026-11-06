@@ -23,7 +23,7 @@ La seconde commande ouvre l’installateur Apple si nécessaire. Attendre la fin
 Si les fichiers `.command` ne s’ouvrent pas, depuis le Terminal dans le dossier Massive :
 
 ```bash
-chmod +x Installer-macOS.command Lancer.command
+chmod +x Installer-macOS.command Lancer-macOS.command
 ./Installer-macOS.command
 ```
 
@@ -37,7 +37,7 @@ npm run setup:mac
 npm start
 ```
 
-`Lancer.command` lance également cette version. Pour obtenir le dépôt sur l’icône du Dock avec les types de fichiers déclarés, utiliser l’application construite dans `dist`.
+`Lancer-macOS.command` lance également cette version. Pour obtenir le dépôt sur l’icône du Dock avec les types de fichiers déclarés, utiliser l’application construite dans `dist`.
 
 ## Dans l’interface
 
@@ -252,7 +252,7 @@ La publication protégée des résultats utilise des liens physiques : sous Wind
 
 ### Mettre à jour l’application macOS installée
 
-Relancez `Installer-macOS.command`, puis remplacez l’ancienne `Massive.app` dans Applications par la nouvelle application générée dans `dist`. Quittez complètement l’ancienne version avant de relancer celle du Dock. La version affichée en haut doit être **2.1.4**.
+Relancez `Installer-macOS.command`, puis remplacez l’ancienne `Massive.app` dans Applications par la nouvelle application générée dans `dist`. Quittez complètement l’ancienne version avant de relancer celle du Dock. La version affichée en haut doit être **2.1.5**.
 
 ## Version 2.1.1 — interface compacte
 
@@ -269,3 +269,15 @@ L’aperçu sert explicitement les plages d’octets demandées par le lecteur p
 ## Version 2.1.4
 
 Les traitements sont accessibles dans une bande fixe d’icônes avec libellés. Le traitement actif est surligné et les boutons sont désactivés pendant un lot. L’installateur Mac s’appelle désormais `Installer-macOS.command`.
+
+## Lire et modifier le code
+
+Le guide `CODE.md` décrit les fichiers, les échanges entre interface et moteur, et les protections des originaux. Le code est formaté avec une indentation régulière et commenté en français dans les zones importantes. Le lanceur Mac est `Lancer-macOS.command`.
+
+## Version 2.1.5
+
+Code reformaté et commenté, guide `CODE.md`, lanceur `Lancer-macOS.command`. La case Heure UTC est retirée du renommage dans l’interface, qui utilise l’heure locale.
+
+### Garder le nom original au renommage
+
+La case **Garder le nom original comme préfixe** est décochée par défaut. Cochée, elle place le nom source sans extension devant le nom généré, séparé par une espace : `Vacances.mp4` devient par exemple `Vacances 20260714 153000.mp4`. Avec un préfixe saisi, l’ordre est : nom original, espace, préfixe saisi, date. Avec un script personnalisé, le nom original précède le résultat du script. Les collisions continuent à modifier uniquement le nom généré, sans changer les dates des fichiers. En CLI : `--keep-original-name`.
