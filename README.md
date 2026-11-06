@@ -1,0 +1,267 @@
+# Massive 2 — atelier de médias pour macOS
+
+Réécriture Node.js + Electron. Traitements locaux, sans compte ni serveur distant.
+
+## Démarrage sur le Mac
+
+Prérequis : macOS récent compatible avec Electron 45, Node.js 22 ou ultérieur, FFmpeg/FFprobe et les outils de compilation Apple. La version créée correspond à l’architecture du Mac utilisé (Apple Silicon ou Intel).
+
+Si Homebrew est déjà installé :
+
+```bash
+brew install node ffmpeg
+xcode-select --install
+```
+
+La seconde commande ouvre l’installateur Apple si nécessaire. Attendre la fin de l’installation.
+
+1. Décompresser le dossier Massive à un emplacement durable.
+2. Ouvrir **Installer.command** (clic droit → Ouvrir si nécessaire). Le script télécharge les dépendances npm verrouillées, compile le petit composant macOS et construit l’application.
+3. Dans `dist/mac` ou `dist/mac-arm64`, déplacer **Massive.app** dans Applications.
+4. Ouvrir l’application, puis garder son icône dans le Dock. Déposer des médias ou dossiers sur cette icône.
+
+Si les fichiers `.command` ne s’ouvrent pas, depuis le Terminal dans le dossier Massive :
+
+```bash
+chmod +x Installer.command Lancer.command
+./Installer.command
+```
+
+L’application est construite localement, non signée et non notarisée. FFmpeg reste installé séparément par Homebrew ; il n’est pas embarqué. Le bouton **Installation** vérifie les outils disponibles. Les vidéos ne quittent pas le Mac.
+
+Pour travailler depuis les sources :
+
+```bash
+npm ci
+npm run setup:mac
+npm start
+```
+
+`Lancer.command` lance également cette version. Pour obtenir le dépôt sur l’icône du Dock avec les types de fichiers déclarés, utiliser l’application construite dans `dist`.
+
+## Dans l’interface
+
+- **Fichiers / Dossiers** ou glisser-déposer dans la fenêtre. Les fichiers cachés et liens symboliques sont ignorés. La récursivité est décochée par défaut et s’applique lors de l’ajout : pour changer la profondeur, vider puis recharger le dossier.
+- La colonne de gauche définit l’ordre du lot. Flèches ou glisser-déposer des lignes pour réordonner.
+- Le clic sur un fichier choisit le média à prévisualiser et à éditer ; **Lancer** traite tous les médias de la liste compatibles avec l’action.
+- Si le lecteur ne reconnaît pas un codec/conteneur, cliquer sur **Créer un aperçu compatible**. Une copie basse résolution est calculée dans le cache, sans changer le fichier source. Elle conserve l’échelle temporelle du média. Le résultat final utilise toujours la source.
+- Les aperçus restent dans `~/Library/Application Support/Massive/previews`. Ce dossier peut être supprimé lorsque l’application est fermée.
+- La case **Mettre les originaux à la corbeille après réussite** est cochée par défaut dans l’interface pour les traitements qui la prennent en charge. La décocher pour conserver les sources. Le mode Terminal conserve son option explicite `--trash`.
+- Chaque commande FFmpeg complète, avec ses chemins et options, est affichée dans le journal avant exécution (également pour les aperçus et dans le Terminal).
+- Choisir éventuellement un dossier de sortie. Sinon les résultats sont créés à côté des sources.
+- Si la sortie est dans le dossier source, conserve la même extension et que la corbeille est cochée, elle reprend exactement le nom de l’original, sans `(2)`. Avant la conversion, l’original est renommé dans un dossier temporaire privé situé à côté. Son nom est ainsi libéré ; après validation et publication de la sortie à ce nom, l’original rejoint la corbeille. Un autre fichier déjà présent n’est jamais écrasé : les véritables collisions utilisent `Film (2).mp4`, etc. Pour les noms par date, les collisions incrémentent les secondes dans le nom.
+
+### Raccourcir
+
+Les champs **Début conservé / Fin conservée** sont des positions absolues dans la vidéo. Entrer des secondes (`12.5`, `12,5`), `MM:SS` ou `HH:MM:SS.mmm`.
+
+Déplacer les curseurs, lire la vidéo, puis utiliser **Début ici [I] / Fin ici [O]**. **Lire la sélection** lit seulement la zone conservée. Les modifications visuelles concernent le fichier sélectionné.
+
+Les champs « s au début / s à la fin » actualisent immédiatement la sélection et la durée conservée du fichier affiché, sans clic sur un bouton. Les virgules décimales sont acceptées (par exemple `2,5`). Une saisie vide, invalide ou trop longue empêche le lancement tant qu’elle n’est pas corrigée.
+
+Pour appliquer une règle identique à tout le lot, renseigner **s au début / s à la fin**, puis **Appliquer à toute la liste**. Chaque vidéo reçoit sa propre fin, calculée à partir de sa durée. Sans modification, la totalité du fichier est conservée.
+
+Dans l’interface, « Coupe rapide » et « Accélération matérielle macOS » sont cochées par défaut pour Raccourcir. En copie rapide, l’accélération matérielle ne sert pas ; elle intervient si la coupe rapide est décochée. Les choix restent mémorisés par action pendant la session.
+
+Le mode précis réencode. Le mode rapide copie les flux et peut décaler les coupes aux images clés : il ne garantit pas une coupe à l’image près. L’aperçu marque la zone demandée, pas une simulation des décalages du mode rapide.
+
+### Découper en scènes
+
+Trois sources de segments : **manuels**, **chapitres**, **noirs**.
+
+- Choisir chapitres ou noirs puis **Charger / détecter les segments** pour le fichier sélectionné.
+- Les champs de chaque segment sont éditables directement.
+- **Éditer** charge un segment dans les curseurs. Après ajustement, cliquer **Mettre à jour le segment**.
+- **Ajouter cette sélection** crée un extrait ; **Scinder ici** coupe le segment contenant la position de lecture. Sans segment initial, il crée d’abord la plage entière.
+- Les segments peuvent comporter des trous ou se chevaucher : chacun devient un fichier distinct. L’ordre de la liste est l’ordre de numérotation.
+- La détection de noir coupe au milieu de chaque plage noire ; elle ne retire pas automatiquement tous les noirs.
+- Les segments chargés/édités d’un fichier sont prioritaires. Pour les autres fichiers, le mode chapitres/noirs sélectionné est calculé au lancement. En mode manuel, tous les fichiers doivent disposer de segments.
+
+Chaque extrait hérite des dates et tags de sa source. Les anciens chapitres sont retirés des extraits plutôt que conservés avec des timecodes incorrects.
+
+### Concaténer
+
+Ordre affiché à gauche. Deux modes :
+
+- **Harmoniser** : dimensions choisies, bandes centrées, 30 i/s, audio stéréo 48 kHz. Les clips sans audio reçoivent du silence. La première piste audio de chaque clip est utilisée ; les sous-titres ne sont pas concaténés.
+- Sans harmonisation : copie des flux, avec vérification préalable des principales caractéristiques. Même lorsque ce contrôle passe, FFmpeg peut refuser des combinaisons incompatibles. Aucun original n’est alors mis à la corbeille.
+
+La sortie reçoit les dates et l’icône personnalisée du premier fichier ainsi que l’union des tags Finder. Les chapitres sont retirés, car leurs positions ne correspondraient plus à la nouvelle durée.
+
+### Formats et qualité
+
+- **Vidéo** : MP4 H.264/H.265 ; CRF logiciel ou encodage matériel VideoToolbox (débit réglable). L’option « Changer seulement le conteneur » évite le réencodage, si les flux sont compatibles.
+- **Redimensionner / recadrer** : bandes, recadrage centré ou étirement ; largeur et hauteur paires.
+- **Ratio d’affichage** : corrige le ratio déclaré, sans recadrage.
+- **Audio** : MP3, WAV PCM 24 bits, FLAC, AAC/M4A ; piste choisie par indice à partir de 0. La copie sans réencodage choisit un conteneur compatible avec le codec reconnu.
+- **Images** : JPEG, PNG, WebP, TIFF, AVIF. Fond configurable pour la transparence vers JPEG. Orientation appliquée ; métadonnées compatibles conservées. Les images multipages/animées sont refusées. HEIC/HEIF dépend de la prise en charge du build Sharp/libvips installé ; RAW non pris en charge.
+- **Vignettes** : timecode choisi dans le lecteur ou saisi, JPEG optionnel, icône Finder optionnelle. Aucun ancien recadrage de 50 %.
+
+La conversion vidéo conserve les pistes audio et les sous-titres textuels reconnus compatibles avec MP4 (convertis en mov_text). Les autres flux vidéo, pièces jointes et sous-titres image ne sont pas conservés. En concaténation, voir les règles spécifiques ci-dessus. Les métadonnées internes sont copiées dans la limite du format cible ; aucune conversion entre formats ne peut garantir tous les champs propriétaires.
+
+## Mon script de renommage
+
+L’application copie au premier lancement l’exemple dans :
+
+`~/Library/Application Support/Massive/rename.custom.cjs`
+
+Cliquer **Éditer mon script**, ou sélectionner un autre fichier `.cjs`. Le script exporte une fonction qui renvoie un nom **sans extension** :
+
+```js
+module.exports = function (file, { formatDate }) {
+  return file.basename
+    .replace(/^VID[_ -]?/i, '')
+    .replace(/_/g, ' ')
+    .trim();
+};
+```
+
+Champs disponibles : `path`, `name`, `basename`, `ext`, `index`, `mtime`, `birthtime` ; les informations médias déjà analysées peuvent aussi être présentes.
+
+Exemple avec date : `return 'Expo ' + formatDate(file.mtime);`
+
+L’aperçu exécute le script sans appliquer les changements de noms. Le script est du **code local de confiance**, avec les droits Node.js de l’utilisateur, exécuté dans un worker et interrompu après 10 secondes. Ce n’est pas un bac à sable : garder une fonction pure, sans écriture ni effet de bord. Elle est recalculée lors du lancement.
+
+Les noms ne peuvent pas contenir de chemin. L’extension est conservée. Pour les collisions du mode date, les secondes de la date du nom sont incrémentées. Pour un nom personnalisé en collision, un horodatage dérivé de la date de modification est ajouté, puis ses secondes sont incrémentées. Les dates des fichiers restent inchangées.
+
+La convention `#` de l’ancien programme a été supprimée : ce caractère est désormais conservé tel quel.
+
+## Terminal : même moteur, même comportement
+
+Pour disposer de la commande `massive`, depuis le dossier du projet :
+
+```bash
+npm link
+```
+
+Si l’installation globale npm est interdite, utiliser `node /chemin/vers/Massive/src/cli.cjs` à la place de `massive`, ou définir un alias dans `~/.zshrc` :
+
+```bash
+alias massive='node "/chemin/vers/Massive/src/cli.cjs"'
+```
+
+Depuis le dossier contenant les médias :
+
+```bash
+massive                       # menu, dossier courant, sans récursivité
+massive --recursive           # menu, inclut les sous-dossiers
+massive --action convert --codec h265
+massive --action trim --start 5 --trim-end 3
+massive --action trim --start 00:05 --end 01:30
+massive --action audio --format mp3 --bitrate 192
+massive --action image --format jpg
+massive --action split --split-mode chapters
+massive --action split --split-mode black
+massive --action split --segments '0-10;00:15-00:25'
+massive --action concat --normalize /chemin/01.mp4 /chemin/02.mp4
+massive --action rename --date-source modified --prefix 'Expo ' --dry-run
+massive --action rename --script /chemin/rename.custom.cjs --dry-run
+massive --action thumbnail --thumbnail-time 5 --set-icon --keep-thumbnail
+```
+
+`--trash` demande explicitement la corbeille après succès ; sinon les originaux restent présents. `--full-validate` ajoute un décodage complet de contrôle. `--help` liste toutes les options. Les chemins explicites sont traités dans l’ordre fourni ; le contenu d’un dossier est trié naturellement par nom.
+
+Une recette JSON est possible : `massive --recipe examples/convert-h265.json /chemin/videos`. Le menu Terminal couvre les réglages courants ; les réglages complets sont disponibles en options ou recette.
+
+## Dates, tags, icônes et intégrité
+
+1. Snapshot des dates et attributs Finder.
+2. Encodage dans un dossier temporaire unique à côté des sorties.
+3. Contrôle du format, des flux et de la durée ; contrôle de décodage complet en option.
+4. Application et contrôle des dates de création/modification, tags colorés et commentaire Finder. L’icône personnalisée existante est réappliquée ; une nouvelle vignette peut la remplacer.
+5. Publication exclusive de la sortie, sans écraser un fichier existant.
+6. Corbeille des sources uniquement si demandée, après contrôles et vérification que les sources n’ont pas changé. Pour une sortie dans le même dossier avec corbeille, l’original est renommé AVANT l’encodage dans un dossier `.massive-original-*` privé, en gardant son nom de base. Si l’encodage ou la validation échoue, il est restauré à son emplacement initial. Si le nom initial est déjà occupé par le résultat ou un autre fichier, l’original reste à l’abri et son chemin de récupération apparaît dans le journal. La corbeille n’est appelée qu’après publication de la sortie validée.
+
+L’intégration utilise Foundation/AppKit : `NSWorkspace.setIcon`, `FileManager.trashItem`. Dans Electron, la corbeille passe par `shell.trashItem`. **Aucun déplacement manuel vers `~/.Trash` ou `.Trashes`.** Aucun appel à `seticon.sh`, `Rez`, `DeRez`, `SetFile` ou `tag`.
+
+Le module Swift est compilé et embarqué avec l’application. Il gère les attributs de tags avec leurs suffixes de couleur. Seuls les attributs pertinents sont restaurés, pas tous les attributs étendus arbitraires ni les permissions/ACL. Le `ctime` système est exclu de la promesse de conservation. La lecture peut mettre à jour la date d’accès de la source selon le système ; les sorties reçoivent celle mémorisée au début du traitement.
+
+La publication exclusive utilise un lien physique puis retire le nom temporaire. **APFS/HFS+ local est la cible**. Un volume sans attributs macOS ou sans liens physiques (notamment exFAT) peut refuser la finalisation : le traitement signale l’erreur et conserve l’original. Préférer alors une sortie sur un volume APFS/HFS+.
+
+Une conversion valide techniquement ne garantit pas une qualité perceptuelle identique : les réglages d’encodage restent déterminants. Lors d’un incident après publication (ex. corbeille refusée), la sortie validée peut rester disponible ; son chemin est inscrit dans le journal. Un incident au milieu de plusieurs mises à la corbeille d’une concaténation peut laisser certains originaux encore présents. La vidéo concaténée a déjà été validée et publiée.
+
+## Annulation, historique et reprise
+
+**Annuler** arrête FFmpeg ; aucun original du traitement interrompu n’est mis à la corbeille avant validation. Les fichiers déjà terminés restent acquis. Un traitement d’image ou une opération native courte peut finir avant de prendre en compte l’annulation.
+
+Les journaux sont dans `~/Library/Application Support/Massive/job-*.json`. Le cache est donc hors du dossier source. L’historique propose de reprendre les fichiers non terminés. Les résultats déjà publiés, même suivis d’une erreur de corbeille, ne sont pas recalculés automatiquement.
+
+La reprise est par fichier, pas au milieu d’un encodage. Elle ne reprend pas automatiquement les concaténations ni les renommages : vérifier leurs résultats et recharger la sélection. Un arrêt forcé peut laisser des dossiers cachés près des sorties. Les dossiers `.massive-original-*` contiennent les originaux renommés : les récupérer à l’aide du fichier `recovery.json`, sans supprimer ces dossiers au préalable. Les autres dossiers de travail `.massive-*` ne contiennent que des sorties provisoires ; ne les nettoyer qu’après vérification des sources et des résultats, application arrêtée.
+
+## Tests et état de validation
+
+```bash
+npm test
+npm run test:mac
+```
+
+Le moteur a été testé sous Linux avec FFmpeg sur des médias synthétiques : H.264, coupe précise, segments, extraction AAC, WAV→MP3, WebP→JPEG, dimensions/ratio/vignette, concaténation directe et harmonisée, noirs, collisions, script custom, annulation et erreurs empêchant la corbeille. Le test macOS est automatiquement ignoré hors macOS.
+
+Le test `test:mac` vérifie réellement création/modification, tags colorés, icône native et corbeille avec des fichiers temporaires. Il laisse uniquement son fichier de test mis à la corbeille. **La compilation Swift, Finder, le dépôt Dock et VideoToolbox ne sont pas exécutables dans l’environnement Linux de préparation : validation locale macOS encore nécessaire.**
+
+Le test d’interface a également réussi dans Chromium avec une API locale simulée. Le script `scripts/ui-smoke.cjs` teste l’interface avec une API simulée (ajout, ordre, timecodes, segments, lot et aperçu des noms). Il nécessite Playwright et son Chromium ; il ne remplace pas le test de l’intégration Electron sur Mac.
+
+## Organisation du code
+
+- `src/core` : inspection, moteur, métadonnées, exécution, renommage.
+- `src/main.cjs` / `src/preload.cjs` : Electron, Dock, IPC isolé, corbeille, aperçu local.
+- `src/ui` : interface française, sans framework.
+- `src/cli.cjs` : commande et menu Terminal.
+- `native/MassiveMac.swift` : intégration macOS native, sans commande shell.
+- `examples` : script custom et recette JSON.
+- `test` : tests sur médias et tests macOS.
+
+Les versions npm sont fixées dans `package-lock.json`. `MASSIVE_FFMPEG` et `MASSIVE_FFPROBE` permettent d’indiquer des binaires spécifiques si les emplacements Homebrew habituels ne conviennent pas.
+
+### Mise à jour 2.0.4
+
+Quitter Massive, lancer `Installer.command`, puis **remplacer l’ancienne Massive.app dans Applications par celle nouvellement créée dans dist**. Relancer depuis Applications. La mention **v2.0.6** sous le logo permet de vérifier que le Dock ouvre bien la nouvelle version. Reconstruire dans dist seul ne met pas à jour la copie déjà placée dans Applications.
+
+Pendant le traitement, le nom source est temporairement libéré. En cas d’arrêt brutal, le dossier `.massive-original-*` contient l’original et un `recovery.json` indiquant son emplacement initial ; ne pas supprimer ce dossier tant que son original n’a pas été récupéré. Les fichiers déjà créés avec « (2) » par une ancienne version ne sont pas renommés automatiquement.
+
+### Correctifs 2.0.6
+
+Suppression de l’option FFmpeg `-avoid_negative_ts make_zero` pour raccourcir et découper. Le dépôt dans la fenêtre résout désormais les chemins dans le contexte Electron natif, puis ne transmet que du texte à l’interface ; il fonctionne sur la liste, le lecteur et les autres zones de la fenêtre.
+
+## Version 2.1 — interface et Windows
+
+Le menu **Fichier** (dans l’application et dans la barre de menus native) permet d’ajouter des fichiers, des dossiers seuls ou des dossiers avec leurs sous-dossiers. L’historique et le diagnostic d’installation sont dans ce menu. La flèche à côté d’un fichier le révèle dans le Finder ou l’Explorateur Windows.
+
+Les réglages spécifiques apparaissent au-dessus de l’aperçu. Pour raccourcir, les secondes à retirer sont prioritaires ; les champs et curseurs Début/Fin déplacent aussi l’aperçu. **Appliquer à toute la liste et lancer le traitement** applique les mêmes durées retirées à toutes les vidéos, vérifie leur durée, puis lance immédiatement le lot. Le bouton principal du bas conserve les réglages individuels de chaque fichier.
+
+La coupe rapide est activée par défaut pour raccourcir et découper. Sur macOS, l’accélération matérielle est cochée par défaut ; elle n’intervient que lors d’un réencodage. La copie peut commencer aux images clés : décocher la coupe rapide pour une coupe précise.
+
+**Utiliser les paramètres de qualité par défaut de FFmpeg** est coché par défaut. Aucun CRF, preset de vitesse ni débit audio/vidéo n’est alors imposé au moteur d’encodage. Les codecs, le format pixel de compatibilité et les transformations demandées restent explicites. L’aperçu temporaire conserve ses propres réglages légers. Décochez l’option pour régler le CRF et les débits ; en accélération macOS le débit matériel remplace le CRF. En CLI, `--custom-encoding` active les réglages explicites ; `--crf` ou `--bitrate` l’active aussi.
+
+### Presets modifiables
+
+`resources/presets.json` contient les tailles et ratios initiaux. Au premier lancement, il est copié dans le dossier de configuration :
+
+- macOS : `~/Library/Application Support/Massive/presets.json`
+- Windows : `%APPDATA%\Massive\presets.json`
+
+Le bouton **Éditer les presets JSON** ouvre la copie utilisée. Modifiez les tableaux `sizes` (label, width, height) et `ratios` (label, ratio), puis relancez Massive. Une mise à jour ne remplace pas vos presets personnalisés. Le script de renommage personnalisé reste disponible.
+
+### Windows — base préparée, validation sur un PC nécessaire
+
+Installez Node.js 22 ou plus et FFmpeg avec `ffmpeg.exe` et `ffprobe.exe` dans le PATH (ou indiquez leurs chemins via `MASSIVE_FFMPEG` et `MASSIVE_FFPROBE`). Lancez `Installer-Windows.cmd`, puis `dist\win-unpacked\Massive.exe`. `Lancer-Windows.cmd` lance le projet en développement après installation des dépendances.
+
+Le dépôt de fichiers dans la fenêtre, le menu Fichier et les chemins reçus en arguments sont pris en charge. Les dates de création et modification sont restaurées sous Windows (PowerShell fourni par Windows). L’application utilise la corbeille native Electron ; le mode CLI utilise l’API Windows de corbeille via PowerShell, sans déplacement manuel dans un dossier de corbeille. Les tags et icônes Finder restent propres à macOS. Les options Finder sont masquées sous Windows ; pour une vignette, cochez **Conserver le fichier JPEG**.
+
+La publication protégée des résultats utilise des liens physiques : sous Windows, travaillez sur un volume NTFS local. Les volumes qui ne prennent pas en charge les liens physiques, notamment exFAT, ne sont pas pris en charge pour cette publication. Les tests automatisés du moteur et de l’interface sont exécutés sous Linux ; l’empaquetage et l’intégration Windows doivent encore être validés sur un PC, de même que les interactions natives macOS sur Mac.
+
+### Mettre à jour l’application macOS installée
+
+Relancez `Installer.command`, puis remplacez l’ancienne `Massive.app` dans Applications par la nouvelle application générée dans `dist`. Quittez complètement l’ancienne version avant de relancer celle du Dock. La version affichée en haut doit être **2.1.3**.
+
+## Version 2.1.1 — interface compacte
+
+L’aperçu précède désormais tous les blocs de réglages. Les cases d’encodage sont disposées verticalement, avec la coupe rapide puis les paramètres par défaut de FFmpeg en premier. Le bloc Raccourcir utilise des champs numériques avec flèches pour les durées retirées, et affiche secondes, timecode et bouton Ici sur une même ligne pour chaque borne. Le bouton Lire la sélection a été retiré.
+
+## Version 2.1.2
+
+Les lignes « Retirer au début / à la fin » sont supprimées. Utilisez directement Début et Fin (secondes, timecode ou sliders). L’application à toute la liste conserve le principe des durées retirées : par exemple, Début à 2 s et Fin à 117 s sur une vidéo de 120 s retirent 2 s au début et 3 s à la fin de chaque vidéo.
+
+## Version 2.1.3
+
+L’aperçu sert explicitement les plages d’octets demandées par le lecteur pour permettre les sauts avant/arrière. Un saut demandé avant le chargement des métadonnées est mémorisé. Les formats illisibles directement nécessitent toujours le bouton « Créer un aperçu compatible ». La coupe rapide est décochée à la sélection d’une source autre que MP4 et désactivée pour ces sources dans un lot mixte. La détection de noirs est le mode initial du découpage. Cliquer sur un début ou une fin de segment déplace l’aperçu à ce timecode ; modifier le champ fait de même.

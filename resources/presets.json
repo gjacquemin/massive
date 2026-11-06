@@ -1,0 +1,52 @@
+{
+  "sizes": [
+    {
+      "label": "FullHD paysage",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "label": "FullHD portrait",
+      "width": 1080,
+      "height": 1920
+    },
+    {
+      "label": "HD paysage",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "label": "UHD 4K paysage",
+      "width": 3840,
+      "height": 2160
+    },
+    {
+      "label": "Carré 1080",
+      "width": 1080,
+      "height": 1080
+    },
+    {
+      "label": "Portrait 4:5",
+      "width": 1080,
+      "height": 1350
+    }
+  ],
+  "ratios": [
+    {
+      "label": "16:9 paysage",
+      "ratio": "16:9"
+    },
+    {
+      "label": "16:9 portrait",
+      "ratio": "9:16"
+    },
+    {
+      "label": "4:3 paysage",
+      "ratio": "4:3"
+    },
+    {
+      "label": "4:3 portrait",
+      "ratio": "3:4"
+    }
+  ]
+}

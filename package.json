@@ -1,10 +1,83 @@
 {
+  "name": "massive-media",
+  "productName": "Massive",
+  "version": "2.1.3",
+  "description": "Traitements de médias par lots pour macOS et Windows",
+  "author": "Guillaume",
+  "license": "UNLICENSED",
+  "main": "src/main.cjs",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "massive": "src/cli.cjs"
+  },
+  "scripts": {
+    "start": "electron .",
+    "setup:mac": "node scripts/build-native.cjs",
+    "dist:mac": "npm run setup:mac && electron-builder --mac dir",
+    "test": "node --test test/*.test.cjs",
+    "test:mac": "node --test test/mac.test.cjs",
+    "dist:win": "electron-builder --win dir"
+  },
   "dependencies": {
-    "chalk": "^4.1.2",
-    "commander": "^14.0.2",
-    "inquirer": "^8.2.7",
-    "mathjs": "^15.1.0",
-    "moment": "^2.30.1",
-    "readline-sync": "^1.4.10"
+    "sharp": "0.35.5"
+  },
+  "devDependencies": {
+    "electron": "45.2.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "is.thisthing.massive",
+    "productName": "Massive",
+    "asar": true,
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "examples/rename.custom.cjs",
+        "to": "rename.custom.cjs"
+      },
+      {
+        "from": "resources/presets.json",
+        "to": "presets.json"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.video",
+      "target": [
+        "dir"
+      ],
+      "extendInfo": {
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "Médias et dossiers",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.movie",
+              "public.audio",
+              "public.image",
+              "public.folder"
+            ]
+          }
+        ]
+      },
+      "icon": "resources/icon.icns",
+      "extraResources": [
+        {
+          "from": "native/massive-mac",
+          "to": "massive-mac"
+        }
+      ]
+    },
+    "win": {
+      "target": [
+        "dir"
+      ]
+    }
   }
 }

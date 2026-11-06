@@ -1,0 +1,8 @@
+{
+  "action": "convert",
+  "codec": "h265",
+  "crf": 24,
+  "hardware": false,
+  "trash": false,
+  "fullValidate": true
+}
