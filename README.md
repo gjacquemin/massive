@@ -16,15 +16,15 @@ xcode-select --install
 La seconde commande ouvre l’installateur Apple si nécessaire. Attendre la fin de l’installation.
 
 1. Décompresser le dossier Massive à un emplacement durable.
-2. Ouvrir **Installer.command** (clic droit → Ouvrir si nécessaire). Le script télécharge les dépendances npm verrouillées, compile le petit composant macOS et construit l’application.
+2. Ouvrir **Installer-macOS.command** (clic droit → Ouvrir si nécessaire). Le script télécharge les dépendances npm verrouillées, compile le petit composant macOS et construit l’application.
 3. Dans `dist/mac` ou `dist/mac-arm64`, déplacer **Massive.app** dans Applications.
 4. Ouvrir l’application, puis garder son icône dans le Dock. Déposer des médias ou dossiers sur cette icône.
 
 Si les fichiers `.command` ne s’ouvrent pas, depuis le Terminal dans le dossier Massive :
 
 ```bash
-chmod +x Installer.command Lancer.command
-./Installer.command
+chmod +x Installer-macOS.command Lancer.command
+./Installer-macOS.command
 ```
 
 L’application est construite localement, non signée et non notarisée. FFmpeg reste installé séparément par Homebrew ; il n’est pas embarqué. Le bouton **Installation** vérifie les outils disponibles. Les vidéos ne quittent pas le Mac.
@@ -215,7 +215,7 @@ Les versions npm sont fixées dans `package-lock.json`. `MASSIVE_FFMPEG` et `MAS
 
 ### Mise à jour 2.0.4
 
-Quitter Massive, lancer `Installer.command`, puis **remplacer l’ancienne Massive.app dans Applications par celle nouvellement créée dans dist**. Relancer depuis Applications. La mention **v2.0.6** sous le logo permet de vérifier que le Dock ouvre bien la nouvelle version. Reconstruire dans dist seul ne met pas à jour la copie déjà placée dans Applications.
+Quitter Massive, lancer `Installer-macOS.command`, puis **remplacer l’ancienne Massive.app dans Applications par celle nouvellement créée dans dist**. Relancer depuis Applications. La mention **v2.0.6** sous le logo permet de vérifier que le Dock ouvre bien la nouvelle version. Reconstruire dans dist seul ne met pas à jour la copie déjà placée dans Applications.
 
 Pendant le traitement, le nom source est temporairement libéré. En cas d’arrêt brutal, le dossier `.massive-original-*` contient l’original et un `recovery.json` indiquant son emplacement initial ; ne pas supprimer ce dossier tant que son original n’a pas été récupéré. Les fichiers déjà créés avec « (2) » par une ancienne version ne sont pas renommés automatiquement.
 
@@ -252,7 +252,7 @@ La publication protégée des résultats utilise des liens physiques : sous Wind
 
 ### Mettre à jour l’application macOS installée
 
-Relancez `Installer.command`, puis remplacez l’ancienne `Massive.app` dans Applications par la nouvelle application générée dans `dist`. Quittez complètement l’ancienne version avant de relancer celle du Dock. La version affichée en haut doit être **2.1.3**.
+Relancez `Installer-macOS.command`, puis remplacez l’ancienne `Massive.app` dans Applications par la nouvelle application générée dans `dist`. Quittez complètement l’ancienne version avant de relancer celle du Dock. La version affichée en haut doit être **2.1.4**.
 
 ## Version 2.1.1 — interface compacte
 
@@ -265,3 +265,7 @@ Les lignes « Retirer au début / à la fin » sont supprimées. Utilisez direct
 ## Version 2.1.3
 
 L’aperçu sert explicitement les plages d’octets demandées par le lecteur pour permettre les sauts avant/arrière. Un saut demandé avant le chargement des métadonnées est mémorisé. Les formats illisibles directement nécessitent toujours le bouton « Créer un aperçu compatible ». La coupe rapide est décochée à la sélection d’une source autre que MP4 et désactivée pour ces sources dans un lot mixte. La détection de noirs est le mode initial du découpage. Cliquer sur un début ou une fin de segment déplace l’aperçu à ce timecode ; modifier le champ fait de même.
+
+## Version 2.1.4
+
+Les traitements sont accessibles dans une bande fixe d’icônes avec libellés. Le traitement actif est surligné et les boutons sont désactivés pendant un lot. L’installateur Mac s’appelle désormais `Installer-macOS.command`.
