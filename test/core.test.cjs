@@ -589,3 +589,15 @@ test("échec après renommage initial : restaurer automatiquement l’original",
   assert.equal(trashed, false);
   assert.deepEqual(await fs.readdir(p), ["Film.mp4"]);
 });
+
+test("inventaire CSV à partir d’une vraie vidéo FFprobe", async () => {
+  const before = await fs.stat(source);
+  const info = await inspect(source);
+  const csv = require("../src/core/csv.cjs").videoCSV([info]);
+  assert.ok(info.bitRate > 0);
+  assert.ok(info.formatName.includes("mp4"));
+  assert.ok(csv.includes('"h264"'));
+  assert.ok(csv.includes('"aac"'));
+  assert.ok(csv.includes('"160";"120";"25"'));
+  assert.equal((await fs.stat(source)).mtimeMs, before.mtimeMs);
+});

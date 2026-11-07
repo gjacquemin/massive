@@ -12,6 +12,7 @@
 | `src/cli.cjs`                 | Mode terminal et menu interactif                                         |
 | `src/core/engine.cjs`         | Encodage, découpe, concaténation, renommage et orchestration du lot      |
 | `src/core/process.cjs`        | Exécution de FFmpeg/FFprobe, progression, annulation et logs             |
+| `src/core/csv.cjs` | Construction du tableau CSV : colonnes, mesures, échappement et compatibilité Excel |
 | `src/core/media.cjs`          | Collecte des fichiers, inspection et validation des segments             |
 | `src/core/media-response.cjs` | Lecture par plages d’octets pour la navigation dans l’aperçu             |
 | `src/core/metadata.cjs`       | Dates, tags, icônes et corbeille selon le système                        |

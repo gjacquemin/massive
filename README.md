@@ -252,7 +252,7 @@ La publication protégée des résultats utilise des liens physiques : sous Wind
 
 ### Mettre à jour l’application macOS installée
 
-Relancez `Installer-macOS.command`, puis remplacez l’ancienne `Massive.app` dans Applications par la nouvelle application générée dans `dist`. Quittez complètement l’ancienne version avant de relancer celle du Dock. La version affichée en haut doit être **2.1.6**.
+Relancez `Installer-macOS.command`, puis remplacez l’ancienne `Massive.app` dans Applications par la nouvelle application générée dans `dist`. Quittez complètement l’ancienne version avant de relancer celle du Dock. La version affichée en haut doit être **2.1.7**.
 
 ## Version 2.1.1 — interface compacte
 
@@ -285,3 +285,11 @@ La case **Garder le nom original comme préfixe** est décochée par défaut. Co
 ## Version 2.1.6 — réponses JSON volumineuses
 
 Correction de la troncature des réponses de processus : une réponse JSON de plus de 16 Mio pouvait perdre son début et échouer à la lecture, notamment avec une grande icône Finder encodée en base64. Les réponses du helper macOS sont conservées entières jusqu’à 256 Mio. Au-delà, le traitement échoue explicitement au lieu de lire des données tronquées. Les données UTF-8 fragmentées sont également conservées. Les journaux FFmpeg gardent leur propre mode de rétention limité.
+
+## Version 2.1.7 — Export CSV
+
+Le module **Export CSV** crée un tableau de toutes les vidéos de la liste, dans leur ordre actuel. Les images et fichiers audio sont ignorés. Cliquez sur **Exporter le CSV**, puis choisissez sa destination. Aucun traitement ni mise à la corbeille des sources n’est effectué.
+
+Une ligne contient le titre (métadonnée title ou nom sans extension), le nom et le chemin, le conteneur, la taille, la durée en secondes et timecode, le débit global et vidéo, le codec et profil, les dimensions, la fréquence moyenne d’images, le ratio, le format pixel, les pistes audio et leurs caractéristiques, le nombre de sous-titres et de chapitres, ainsi que les dates. Les débits sont ceux déclarés par FFprobe ; une information absente reste vide. Pour plusieurs pistes audio, les valeurs sont séparées par ` | ` dans le même ordre. Les dates de fichier sont au format ISO avec leur indication de fuseau.
+
+Le CSV utilise UTF-8 avec BOM, un séparateur point-virgule et une virgule décimale pour Excel en français. Les textes sont échappés et protégés contre l’interprétation en formules. Si un média est devenu illisible, sa ligne contient le chemin et une explication dans la colonne Erreur.

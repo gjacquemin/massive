@@ -54,6 +54,7 @@ contextBridge.exposeInMainWorld("massive", {
   incoming: call("incoming"),
   status: call("status"),
   start: call("start"),
+  exportCSV: call("export-csv"),
   cancel: call("cancel"),
   preview: call("preview"),
   black: call("black"),

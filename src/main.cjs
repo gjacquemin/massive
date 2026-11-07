@@ -228,6 +228,62 @@ app.whenReady().then(async () => {
     const r = await dialog.showOpenDialog(win, opts);
     return r.canceled ? [] : r.filePaths;
   });
+  // Export documentaire : aucun passage par le moteur ni par la corbeille.
+  ipcMain.handle("export-csv", async (_, paths) => {
+    if (busy || scanBusy) throw new Error("Une tâche est déjà en cours");
+    const files = selected(paths).filter((file) => file.kind === "video");
+    if (!files.length) throw new Error("Aucune vidéo à exporter");
+    busy = true;
+    try {
+      const choice = await dialog.showSaveDialog(win, {
+        title: "Exporter l’inventaire des vidéos",
+        defaultPath: path.join(app.getPath("documents"), "Massive-videos.csv"),
+        filters: [{ name: "Tableau CSV", extensions: ["csv"] }],
+      });
+      if (choice.canceled || !choice.filePath) return { canceled: true };
+      const destination = /\.csv$/i.test(choice.filePath)
+        ? choice.filePath
+        : choice.filePath + ".csv";
+      if (
+        Array.from(items.keys()).some(
+          (p) =>
+            path.resolve(p).toLowerCase() ===
+            path.resolve(destination).toLowerCase(),
+        )
+      )
+        throw new Error("Le CSV ne peut pas remplacer un fichier source");
+      const rows = [];
+      for (const file of files) {
+        try {
+          rows.push(await inspect(file.path));
+        } catch (error) {
+          rows.push({ path: file.path, name: file.name, error: error.message });
+        }
+      }
+      // Remplacer le fichier CSV lui-même, sans suivre un éventuel lien symbolique.
+      const temporary = await fs.mkdtemp(
+        path.join(path.dirname(destination), ".massive-csv-"),
+      );
+      try {
+        const staged = path.join(temporary, "export.csv");
+        await fs.writeFile(
+          staged,
+          require("./core/csv.cjs").videoCSV(rows),
+          "utf8",
+        );
+        await fs.rename(staged, destination);
+      } finally {
+        await fs.rm(temporary, { recursive: true, force: true });
+      }
+      return {
+        path: destination,
+        count: rows.length,
+        errors: rows.filter((row) => row.error).length,
+      };
+    } finally {
+      busy = false;
+    }
+  });
   ipcMain.handle("scan", (_, p, r) => scan(p, !!r));
   ipcMain.handle("incoming", () => {
     const p = queued;

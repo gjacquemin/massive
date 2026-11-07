@@ -92,6 +92,8 @@ async function inspect(file, { signal } = {}) {
     duration: Number(p.format.duration || v?.duration || a[0]?.duration || 0),
     width: v?.width,
     height: v?.height,
+    formatName: p.format.format_name || "",
+    bitRate: Number(p.format.bit_rate) || undefined,
     video: v,
     audio: a,
     streams: p.streams,

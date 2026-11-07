@@ -99,7 +99,7 @@ function setBusy(b) {
     )
     .forEach((e) => (e.disabled = b));
   $("trash").disabled =
-    b || ["rename", "thumbnail"].includes($("action").value);
+    b || ["rename", "thumbnail", "csv"].includes($("action").value);
   document.querySelectorAll("[data-action]").forEach((el) => (el.disabled = b));
   $("status").textContent = b ? "Traitement en cours" : "Prêt";
   encodingState();
@@ -251,6 +251,22 @@ function renderSettings() {
   $("process-settings").replaceChildren();
   const a = $("action").value;
   settingsAction = a;
+  const csvMode = a === "csv";
+  document.querySelector(".destination").hidden = csvMode;
+  $("run").textContent = csvMode
+    ? "Exporter le CSV"
+    : "Lancer le traitement ↗";
+  if (csvMode) {
+    $("settings").hidden = true;
+    $("settings").replaceChildren();
+    $("process-settings").hidden = false;
+    $("process-settings").innerHTML =
+      '<h3>Inventaire des vidéos</h3><p>Une ligne par vidéo, dans l’ordre de la liste : titre, chemin, taille, durée, débits, codecs, dimensions, fréquence d’images, pistes audio, sous-titres, chapitres et dates.</p><p class="hint">CSV UTF-8 compatible Excel · séparateur point-virgule · valeurs absentes laissées vides. Les pistes audio sont séparées par « | ». Un dialogue permet de choisir où enregistrer le tableau.</p>';
+    $("trash").checked = false;
+    setBusy(state.busy);
+    return;
+  }
+
   let html = "",
     hint = "";
   const encoding = () =>
@@ -507,8 +523,10 @@ function renderSettings() {
   if ($("opt-ffmpegDefaults")) $("opt-ffmpegDefaults").onchange = encodingState;
   if ($("opt-crf")) $("opt-crf").oninput = encodingState;
   encodingState();
-  $("trash").disabled = state.busy || ["rename", "thumbnail"].includes(a);
-  $("trash").checked = !["rename", "thumbnail"].includes(a) && trashPreference;
+  $("trash").disabled =
+    state.busy || ["rename", "thumbnail", "csv"].includes(a);
+  $("trash").checked =
+    !["rename", "thumbnail", "csv"].includes(a) && trashPreference;
   if ($("detect"))
     $("detect").onclick = guard(async () => {
       const f = current();
@@ -950,6 +968,28 @@ async function launch() {
   const list = compatible();
   if (!list.length)
     throw Error("Ajoutez des fichiers compatibles avec cette action");
+  if ($("action").value === "csv") {
+    setBusy(true);
+    $("cancel").disabled = true;
+    try {
+      const result = await api.exportCSV(list.map((f) => f.path));
+      if (!result.canceled) {
+        log(`CSV enregistré : ${result.path} — ${result.count} vidéo(s).`);
+        if (result.errors)
+          log(
+            `${result.errors} fichier(s) illisible(s) : consultez la colonne Erreur.`,
+            "log-error",
+          );
+        showModal(
+          "Export CSV terminé",
+          `<p>${result.count} vidéo(s) exportée(s).</p><button data-reveal="${esc(result.path)}">Afficher le CSV dans son dossier</button>`,
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+    return;
+  }
   const opts = options();
   if (list.length < state.files.length)
     log(

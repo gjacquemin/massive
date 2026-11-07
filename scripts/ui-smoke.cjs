@@ -67,6 +67,10 @@ const { pathToFileURL } = require("node:url");
       onEvent: (fn) => {
         window.sendEvent = fn;
       },
+      exportCSV: async (paths) => {
+        window.csvPaths = paths;
+        return { path: "/media/export.csv", count: paths.length, errors: 0 };
+      },
       start: async (paths, o) => {
         window.started = { paths, o };
       },
@@ -311,6 +315,18 @@ const { pathToFileURL } = require("node:url");
   await page.click('[data-action="trim"]');
   if (await page.isChecked("#opt-fast"))
     throw Error("Fast mode active for AVI");
+  await page.click('[data-action="csv"]');
+  if ((await page.isChecked("#trash")) || !(await page.isDisabled("#trash")))
+    throw Error("CSV trash active");
+  if (await page.locator("#settings").isVisible())
+    throw Error("CSV encoding shown");
+  await page.click("#run");
+  if ((await page.evaluate(() => window.csvPaths))?.length !== 1)
+    throw Error("CSV selection not sent");
+  await page.click("#close-modal");
+  await page.click('[data-action="trim"]');
+  if (!(await page.locator("#settings").isVisible()))
+    throw Error("Encoding not restored");
   if (errors.length) throw Error(errors.join("\n"));
   console.log(
     "UI: files, ordering, trim, chapters, segment editing, batch recipe and rename preview OK",
