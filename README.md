@@ -252,7 +252,7 @@ La publication protégée des résultats utilise des liens physiques : sous Wind
 
 ### Mettre à jour l’application macOS installée
 
-Relancez `Installer-macOS.command`, puis remplacez l’ancienne `Massive.app` dans Applications par la nouvelle application générée dans `dist`. Quittez complètement l’ancienne version avant de relancer celle du Dock. La version affichée en haut doit être **2.1.9**.
+Relancez `Installer-macOS.command`, puis remplacez l’ancienne `Massive.app` dans Applications par la nouvelle application générée dans `dist`. Quittez complètement l’ancienne version avant de relancer celle du Dock. La version affichée en haut doit être **2.2.0**.
 
 ## Version 2.1.1 — interface compacte
 
@@ -305,3 +305,15 @@ Le réglage **Tâches parallèles**, dans la zone de traitement, propose 1, 2, 3
 La concaténation et le renommage restent séquentiels. Les sources homonymes destinées au même dossier sont également traitées l’une après l’autre. L’ordre des médias chargés et des lignes CSV est conservé. Annuler un lot arrête les processus actifs et empêche le démarrage de nouveaux traitements ; l’application attend leur fin avant de libérer le lot.
 
 La progression affiche le bilan du lot et le pourcentage des fichiers actifs. L’export CSV affiche le nombre de vidéos analysées, puis l’étape d’écriture et la confirmation finale. L’icône vectorielle est conservée dans `resources/icon.svg`.
+
+## Version 2.2.0 — doublons vidéo et cache CSV
+
+Le module **Doublons** analyse un dossier et ses sous-dossiers. Choisissez le dossier puis **Scan rapide / reprendre**. Les groupes apparaissent pendant les comparaisons. **Analyse approfondie en cas de doute** réanalyse le dossier à une image par seconde ; les signatures déjà calculées pour ce mode sont réutilisées. Le cache reste dans les données utilisateur de Massive, hors du dossier analysé.
+
+Chaque groupe affiche les lecteurs côte à côte, la meilleure version à gauche, les scores visuels et les plages communes. Cliquer une plage positionne les deux lecteurs. **Aperçu** génère un proxy compatible si le codec ne se lit pas directement. Modifiez le titre puis validez par Entrée ou en quittant le champ. L’extension est conservée et un suffixe résout les collisions. **Corbeille** utilise la corbeille système sans confirmation supplémentaire ; aucune suppression n’est automatique. Les actions sont verrouillées pendant l’analyse.
+
+Les paramètres, calculs et limites sont détaillés dans **DOUBLONS.md**. Le module est intégré à Electron : aucun serveur autonome, compte, service distant ni ouverture de Chrome.
+
+Le nombre de tâches parallèles par défaut passe à **4**. L’analyse du contenu s’exécute dans un Worker Node, avec les outils FFmpeg/FFprobe et le pool commun. Les autres traitements sont conservés.
+
+L’export CSV réutilise désormais un **cache de métadonnées en mémoire**, partagé avec l’ajout des fichiers et alimenté par les analyses de doublons. À chaque accès, l’identité disque (volume, inode, taille, dates de modification et de changement) est vérifiée. Un fichier modifié est réinspecté. Ce cache mémoire est vidé en quittant Massive ; le cache des signatures de doublons reste sur disque.

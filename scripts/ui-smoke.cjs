@@ -65,7 +65,9 @@ const { pathToFileURL } = require("node:url");
       scan: async () => files,
       preview: async () => "",
       onEvent: (fn) => {
-        window.sendEvent = fn;
+        (window.eventListeners ||= []).push(fn);
+        window.sendEvent = (event) =>
+          window.eventListeners.forEach((listener) => listener(event));
       },
       exportCSV: async (paths) => {
         window.csvPaths = paths;
@@ -393,6 +395,106 @@ const { pathToFileURL } = require("node:url");
   );
   if (!(await page.textContent("#progress-label")).includes("Écriture du CSV"))
     throw Error("CSV write phase missing");
+  await page.evaluate(() => {
+    window.massive.duplicatesStart = async (root, options) => {
+      window.duplicateOptions = options;
+    };
+    window.massive.duplicatesAction = async (file, op, title) => {
+      window.duplicateAction = { file, op, title };
+      const s = window.duplicateFixture;
+      if (op === "trash") {
+        s.files = s.files.filter((f) => f.path !== file);
+        s.pairs = [];
+      }
+      if (op === "rename") {
+        const f = s.files.find((f) => f.path === file);
+        f.name = title + ".mp4";
+        f.path = "/media/" + f.name;
+        for (const p of s.pairs) {
+          if (p.a === file) p.a = f.path;
+          if (p.b === file) p.b = f.path;
+        }
+      }
+      return s;
+    };
+  });
+  if ((await page.inputValue("#concurrency")) !== "4")
+    throw Error("Parallel default must be 4");
+  await page.click('[data-action="duplicates"]');
+  if (await page.locator(".viewer").isVisible())
+    throw Error("Generic preview visible in duplicate mode");
+  await page.click("#dup-folder");
+  await page.click("#dup-quick");
+  if ((await page.evaluate(() => window.duplicateOptions)).concurrency !== 4)
+    throw Error("Duplicate concurrency not transmitted");
+  await page.evaluate(() => {
+    const files = [
+      {
+        path: "/media/small.mp4",
+        name: "small.mp4",
+        size: 100,
+        duration: 40,
+        width: 320,
+        height: 240,
+        bitRate: 1000,
+        mtime: 1,
+        url: "",
+      },
+      {
+        path: "/media/best.mp4",
+        name: "best.mp4",
+        size: 200,
+        duration: 40,
+        width: 640,
+        height: 480,
+        bitRate: 2000,
+        mtime: 1,
+        url: "",
+      },
+    ];
+    const pair = {
+      a: files[0].path,
+      b: files[1].path,
+      score: 99,
+      classification: "Doublon visuel complet",
+      mode: "quick",
+      coverageA: 95,
+      coverageB: 95,
+      common: 38,
+      ranges: [{ a: [0, 38], b: [0, 38] }],
+    };
+    window.duplicateFixture = {
+      root: "/media",
+      files,
+      pairs: [pair],
+      errors: [],
+      status: "done",
+    };
+    window.sendEvent({
+      type: "duplicate-done",
+      session: window.duplicateFixture,
+    });
+    window.sendEvent({ type: "idle" });
+  });
+  await page.waitForSelector(".dup-card");
+  if (!(await page.locator(".dup-card video").first().isVisible()))
+    throw Error("Duplicate players hidden");
+  if (process.env.MASSIVE_TEST_SCREENSHOT)
+    await page.screenshot({ path: process.env.MASSIVE_TEST_SCREENSHOT });
+  if ((await page.locator(".dup-title").first().inputValue()) !== "best.mp4")
+    throw Error("Best duplicate must be first");
+  await page.locator(".dup-title").first().fill("Modifié");
+  await page.locator(".dup-title").first().press("Enter");
+  await page.waitForFunction(() => window.duplicateAction?.op === "rename");
+  await page.waitForFunction(
+    () => document.querySelector(".dup-title").value === "Modifié.mp4",
+  );
+  await page.locator('[data-command="trash"]').first().click();
+  await page.waitForFunction(() => window.duplicateAction?.op === "trash");
+  await page.waitForFunction(() => !document.querySelector(".dup-card"));
+  await page.click('[data-action="trim"]');
+  if (!(await page.locator(".viewer").isVisible()))
+    throw Error("Preview not restored");
   if (errors.length) throw Error(errors.join("\n"));
   console.log(
     "UI: files, ordering, trim, chapters, segment editing, batch recipe and rename preview OK",

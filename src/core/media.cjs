@@ -18,10 +18,15 @@ const IMAGE = new Set([
   ".heif",
 ]);
 // Parcours non récursif par défaut. Ignore les liens symboliques et les entrées cachées.
-async function collect(inputs, recursive = false, { onDirectory } = {}) {
+async function collect(
+  inputs,
+  recursive = false,
+  { onDirectory, signal } = {},
+) {
   const result = [],
     seen = new Set();
   async function visit(p, explicit = false) {
+    if (signal?.aborted) throw Error("Annulé");
     p = path.resolve(p);
     const st = await fs.lstat(p);
     if (st.isSymbolicLink()) return;

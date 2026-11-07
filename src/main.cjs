@@ -16,6 +16,10 @@ const path = require("node:path");
 const fs = require("node:fs/promises");
 const { pathToFileURL } = require("node:url");
 const crypto = require("node:crypto");
+const { Worker } = require("node:worker_threads");
+const { MediaCache } = require("./core/media-cache.cjs");
+const mediaCache = new MediaCache();
+let duplicateSession = null;
 const { Engine } = require("./core/engine.cjs");
 const { Metadata } = require("./core/metadata.cjs");
 const { collect, inspect } = require("./core/media.cjs");
@@ -79,7 +83,7 @@ function token(file) {
   return `massive-media://local/${id}`;
 }
 // Évite les scans concurrents et ignore les fichiers que l’inspection ne reconnaît pas.
-async function scan(paths, recursive, concurrency = 2) {
+async function scan(paths, recursive, concurrency = 4) {
   if (busy || scanBusy)
     throw new Error("Un traitement ou une analyse est en cours");
   scanBusy = true;
@@ -87,6 +91,7 @@ async function scan(paths, recursive, concurrency = 2) {
     return await require("./core/scan.cjs").scanMedia(paths, recursive, {
       emit,
       concurrency,
+      inspectFile: (p) => mediaCache.get(p),
       onMedia: (file, info) => items.set(file, info),
     });
   } finally {
@@ -219,7 +224,7 @@ app.whenReady().then(async () => {
     return r.canceled ? [] : r.filePaths;
   });
   // Export documentaire : aucun passage par le moteur ni par la corbeille.
-  ipcMain.handle("export-csv", async (_, paths, concurrency = 2) => {
+  ipcMain.handle("export-csv", async (_, paths, concurrency = 4) => {
     if (busy || scanBusy) throw new Error("Une tâche est déjà en cours");
     const files = selected(paths).filter((file) => file.kind === "video");
     if (!files.length) throw new Error("Aucune vidéo à exporter");
@@ -257,7 +262,7 @@ app.whenReady().then(async () => {
           });
           let row;
           try {
-            row = await inspect(file.path);
+            row = await mediaCache.get(file.path);
           } catch (error) {
             row = { path: file.path, name: file.name, error: error.message };
           }
@@ -299,6 +304,121 @@ app.whenReady().then(async () => {
         count: rows.length,
         errors: rows.filter((row) => row.error).length,
       };
+    } finally {
+      busy = false;
+    }
+  });
+  const duplicateCache = path.join(cacheDir, "duplicates");
+  await fs.mkdir(duplicateCache, { recursive: true });
+  const duplicateFile = (f) => ({
+    ...f,
+    url: token(f.path),
+    thumbUrl: f.thumb ? token(path.join(duplicateCache, f.thumb)) : null,
+  });
+  const publicSession = (s) =>
+    s ? { ...s, files: s.files.map(duplicateFile) } : null;
+  ipcMain.handle("duplicates-restore", async () => {
+    if (busy || scanBusy) throw Error("Une tâche est déjà en cours");
+    duplicateSession = await require("./core/duplicates/search.cjs").restore(
+      duplicateCache,
+    );
+    for (const f of duplicateSession?.files || []) items.set(f.path, f);
+    return publicSession(duplicateSession);
+  });
+  ipcMain.handle("duplicates-start", async (_, root, options) => {
+    if (busy || scanBusy) throw Error("Une tâche est déjà en cours");
+    if (!(await fs.stat(root)).isDirectory())
+      throw Error("Choisissez un dossier");
+    busy = true;
+    controller = new AbortController();
+    duplicateSession = {
+      root,
+      options,
+      files: [],
+      pairs: [],
+      errors: [],
+      status: "running",
+    };
+    let worker;
+    try {
+      worker = new Worker(path.join(__dirname, "core/duplicates/worker.cjs"), {
+        workerData: {
+          root,
+          cacheDir: duplicateCache,
+          options,
+          knownMetadata: [...mediaCache.entries],
+        },
+      });
+    } catch (error) {
+      busy = false;
+      controller = null;
+      throw error;
+    }
+    controller.signal.addEventListener(
+      "abort",
+      () => worker.postMessage("cancel"),
+      { once: true },
+    );
+    worker.on("message", (event) => {
+      if (event.type === "duplicate-file") {
+        duplicateSession.files.push(event.file);
+        items.set(event.file.path, event.file);
+        mediaCache
+          .seed(event.file.path, event.file, event.file.cacheKey)
+          .catch(() => {});
+        emit({ ...event, file: duplicateFile(event.file) });
+        return;
+      }
+      if (event.type === "duplicate-pair")
+        duplicateSession.pairs.push(event.pair);
+      if (event.type === "duplicate-done") {
+        duplicateSession = event.session;
+        emit({ ...event, session: publicSession(duplicateSession) });
+        return;
+      }
+      emit(event);
+    });
+    worker.once("error", (error) =>
+      emit({ type: "fatal", error: error.message }),
+    );
+    worker.once("exit", (code) => {
+      if (code)
+        emit({
+          type: "fatal",
+          error:
+            "Analyse doublons interrompue (" +
+            code +
+            "). Les analyses terminées restent en cache.",
+        });
+      busy = false;
+      controller = null;
+      emit({ type: "idle" });
+    });
+    return true;
+  });
+  ipcMain.handle("duplicates-action", async (_, file, operation, title) => {
+    if (busy || scanBusy) throw Error("Attendez la fin de l’analyse");
+    if (!duplicateSession) throw Error("Aucun résultat");
+    busy = true;
+    try {
+      await require("./core/duplicates/actions.cjs").mutate(
+        duplicateSession,
+        file,
+        operation,
+        title,
+        { metadata: engine.meta, cacheDir: duplicateCache },
+      );
+      mediaCache.invalidate(file);
+      items.delete(file);
+      previews.delete(file);
+      for (const [id, p] of mediaTokens) if (p === file) mediaTokens.delete(id);
+      for (const f of duplicateSession.files) items.set(f.path, f);
+      emit({
+        type: "log",
+        message:
+          (operation === "trash" ? "Corbeille : " : "Renommage : ") + file,
+      });
+      return publicSession(duplicateSession);
     } finally {
       busy = false;
     }

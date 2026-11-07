@@ -19,6 +19,7 @@ async function mediaResponse(file, request) {
       ".mp3": "audio/mpeg",
       ".wav": "audio/wav",
       ".jpg": "image/jpeg",
+      ".thumb": "image/jpeg",
       ".jpeg": "image/jpeg",
       ".png": "image/png",
       ".webp": "image/webp",

@@ -100,9 +100,13 @@ function setBusy(b) {
     )
     .forEach((e) => (e.disabled = b));
   $("trash").disabled =
-    b || ["rename", "thumbnail", "csv"].includes($("action").value);
+    b ||
+    ["rename", "thumbnail", "csv", "duplicates"].includes($("action").value);
   document.querySelectorAll("[data-action]").forEach((el) => (el.disabled = b));
   $("status").textContent = b ? "Traitement en cours" : "Prêt";
+  document
+    .querySelectorAll("#duplicates button,#duplicates input")
+    .forEach((el) => (el.disabled = b));
   encodingState();
 }
 function renderFiles() {
@@ -269,6 +273,18 @@ function renderSettings() {
   $("process-settings").replaceChildren();
   const a = $("action").value;
   settingsAction = a;
+  const duplicatesMode = a === "duplicates";
+  $("duplicates").hidden = !duplicatesMode;
+  document.querySelector(".viewer").hidden = duplicatesMode;
+  if (duplicatesMode) {
+    $("settings").hidden = true;
+    $("process-settings").hidden = true;
+    document.querySelector(".destination").hidden = true;
+    $("run").textContent = "Scan rapide / reprendre";
+    $("trash").checked = false;
+    setBusy(state.busy);
+    return;
+  }
   const csvMode = a === "csv";
   document.querySelector(".destination").hidden = csvMode;
   $("run").textContent = csvMode
@@ -542,9 +558,10 @@ function renderSettings() {
   if ($("opt-crf")) $("opt-crf").oninput = encodingState;
   encodingState();
   $("trash").disabled =
-    state.busy || ["rename", "thumbnail", "csv"].includes(a);
+    state.busy || ["rename", "thumbnail", "csv", "duplicates"].includes(a);
   $("trash").checked =
-    !["rename", "thumbnail", "csv"].includes(a) && trashPreference;
+    !["rename", "thumbnail", "csv", "duplicates"].includes(a) &&
+    trashPreference;
   if ($("detect"))
     $("detect").onclick = guard(async () => {
       const f = current();
@@ -984,6 +1001,8 @@ $("reset-output").onclick = () => {
 // La progression et la fin arrivent ensuite par les événements IPC.
 async function launch() {
   if (state.busy) return;
+  if ($("action").value === "duplicates")
+    return window.startDuplicates("quick");
   const list = compatible();
   if (!list.length)
     throw Error("Ajoutez des fichiers compatibles avec cette action");

@@ -4,7 +4,7 @@ async function scanMedia(
   paths,
   recursive,
   {
-    concurrency = 2,
+    concurrency = 4,
     emit = () => {},
     onMedia = () => {},
     collectFiles = collect,

@@ -65,3 +65,15 @@ JavaScript, HTML et CSS sont développés sur plusieurs lignes et formatés avec
 ## Traitements parallèles
 
 `src/core/pool.cjs` distribue les tâches avec une concurrence bornée et conserve l’ordre des résultats. Il attend la fin des tâches actives après une erreur ou une annulation. `scan.cjs` et l’export CSV utilisent ce même ordonnanceur. Le moteur crée un contexte par fichier pour isoler la progression, sérialise les écritures du journal et verrouille les noms de sortie homonymes. Les événements `batch-progress` et `csv-progress` alimentent le pied de fenêtre.
+
+## Module doublons et cache médias
+
+- `core/media-cache.cjs` : cache mémoire des métadonnées, vérifié par `stat` avant chaque lecture. Utilisé par l’import et le CSV ; transmis au Worker puis alimenté par ses résultats.
+- `core/duplicates/signature.cjs` : retrait des bandes, vues centrales, hash perceptuel DCT et grille de luminance.
+- `core/duplicates/compare.cjs` : candidats indexés, alignements décalés et couverture temporelle.
+- `core/duplicates/search.cjs` : cache JSON versionné, extraction dans un dossier temporaire, reprise et session persistante.
+- `core/duplicates/worker.cjs` : calcul hors du thread principal ; annulation relayée aux processus par AbortSignal.
+- `core/duplicates/actions.cjs` : renommage exclusif et corbeille native injectée ; mise à jour des signatures et de la session.
+- `ui/duplicates.js` : groupes, lecteurs utilisant le protocole média commun et actions manuelles.
+
+Les événements `duplicate-file`, `duplicate-pair`, `duplicate-progress` et `duplicate-done` empruntent le pont existant. Le verrou de tâche et le contrôleur d’annulation sont ceux du processus principal. Les miniatures JPEG portent l’extension `.thumb` et sont servies par le protocole média avec le type MIME adapté.

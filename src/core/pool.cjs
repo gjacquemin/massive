@@ -1,6 +1,6 @@
 /** File bornée de processus indépendants. Résultats dans l’ordre d’entrée. */
 function concurrency(value) {
-  return Math.max(1, Math.min(8, Math.trunc(Number(value) || 2)));
+  return Math.max(1, Math.min(8, Math.trunc(Number(value) || 4)));
 }
 async function parallelMap(values, limit, task, { signal } = {}) {
   const results = new Array(values.length);
