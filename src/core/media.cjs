@@ -18,7 +18,7 @@ const IMAGE = new Set([
   ".heif",
 ]);
 // Parcours non récursif par défaut. Ignore les liens symboliques et les entrées cachées.
-async function collect(inputs, recursive = false) {
+async function collect(inputs, recursive = false, { onDirectory } = {}) {
   const result = [],
     seen = new Set();
   async function visit(p, explicit = false) {
@@ -28,6 +28,7 @@ async function collect(inputs, recursive = false) {
     if (st.isDirectory()) {
       if (seen.has(p)) return;
       seen.add(p);
+      onDirectory?.(p);
       const entries = await fs.readdir(p, { withFileTypes: true });
       entries.sort((a, b) =>
         a.name.localeCompare(b.name, undefined, { numeric: true }),

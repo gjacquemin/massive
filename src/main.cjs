@@ -79,26 +79,16 @@ function token(file) {
   return `massive-media://local/${id}`;
 }
 // Évite les scans concurrents et ignore les fichiers que l’inspection ne reconnaît pas.
-async function scan(paths, recursive) {
+async function scan(paths, recursive, concurrency = 2) {
   if (busy || scanBusy)
     throw new Error("Un traitement ou une analyse est en cours");
   scanBusy = true;
   try {
-    const files = await collect(paths, recursive),
-      out = [];
-    for (const file of files) {
-      try {
-        const info = await inspect(file);
-        items.set(file, info);
-        out.push(info);
-      } catch (e) {
-        emit({
-          type: "log",
-          message: `Ignoré : ${path.basename(file)} — ${e.message}`,
-        });
-      }
-    }
-    return out;
+    return await require("./core/scan.cjs").scanMedia(paths, recursive, {
+      emit,
+      concurrency,
+      onMedia: (file, info) => items.set(file, info),
+    });
   } finally {
     scanBusy = false;
   }
@@ -229,7 +219,7 @@ app.whenReady().then(async () => {
     return r.canceled ? [] : r.filePaths;
   });
   // Export documentaire : aucun passage par le moteur ni par la corbeille.
-  ipcMain.handle("export-csv", async (_, paths) => {
+  ipcMain.handle("export-csv", async (_, paths, concurrency = 2) => {
     if (busy || scanBusy) throw new Error("Une tâche est déjà en cours");
     const files = selected(paths).filter((file) => file.kind === "video");
     if (!files.length) throw new Error("Aucune vidéo à exporter");
@@ -252,14 +242,43 @@ app.whenReady().then(async () => {
         )
       )
         throw new Error("Le CSV ne peut pas remplacer un fichier source");
-      const rows = [];
-      for (const file of files) {
-        try {
-          rows.push(await inspect(file.path));
-        } catch (error) {
-          rows.push({ path: file.path, name: file.name, error: error.message });
-        }
-      }
+      let completed = 0;
+      const rows = await require("./core/pool.cjs").parallelMap(
+        files,
+        concurrency,
+        async (file, index) => {
+          emit({
+            type: "csv-progress",
+            phase: "file",
+            file: file.path,
+            index: index + 1,
+            total: files.length,
+            completed,
+          });
+          let row;
+          try {
+            row = await inspect(file.path);
+          } catch (error) {
+            row = { path: file.path, name: file.name, error: error.message };
+          }
+          completed++;
+          emit({
+            type: "csv-progress",
+            phase: "progress",
+            file: file.path,
+            index: index + 1,
+            total: files.length,
+            completed,
+          });
+          return row;
+        },
+      );
+      emit({
+        type: "csv-progress",
+        phase: "write",
+        total: files.length,
+        completed,
+      });
       // Remplacer le fichier CSV lui-même, sans suivre un éventuel lien symbolique.
       const temporary = await fs.mkdtemp(
         path.join(path.dirname(destination), ".massive-csv-"),
@@ -284,7 +303,7 @@ app.whenReady().then(async () => {
       busy = false;
     }
   });
-  ipcMain.handle("scan", (_, p, r) => scan(p, !!r));
+  ipcMain.handle("scan", (_, p, r, c) => scan(p, !!r, c));
   ipcMain.handle("incoming", () => {
     const p = queued;
     queued = [];

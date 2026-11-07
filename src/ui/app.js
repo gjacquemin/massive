@@ -81,8 +81,9 @@ function encodingState() {
 // Verrouille les commandes qui pourraient modifier un lot pendant son exécution.
 function setBusy(b) {
   state.busy = b;
+  $("concurrency").disabled = b;
   $("run").disabled = b;
-  $("cancel").disabled = !b;
+  $("cancel").disabled = !b || !!state.scanning;
   for (const id of [
     "add",
     "add-folder",
@@ -118,13 +119,30 @@ function renderFiles() {
 }
 async function addPaths(paths, recursive = false) {
   if (!paths.length) return;
-  log("Analyse de la sélection…");
-  const list = await api.scan(paths, recursive);
-  for (const f of list)
-    if (!state.files.some((x) => x.path === f.path)) state.files.push(f);
-  renderFiles();
-  if (!state.current && state.files.length) await select(state.files[0].path);
-  log(`${list.length} média(s) chargé(s).`);
+  if (state.busy) throw Error("Attendez la fin de la tâche en cours.");
+  state.scanning = true;
+  setBusy(true);
+  $("cancel").disabled = true;
+  $("status").textContent = "Recherche des fichiers…";
+  $("progress-label").textContent = "Recherche des fichiers…";
+  $("progress").style.width = "0%";
+  try {
+    const list = await api.scan(
+      paths,
+      recursive,
+      Number($("concurrency").value),
+    );
+    for (const f of list)
+      if (!state.files.some((x) => x.path === f.path)) state.files.push(f);
+    renderFiles();
+    if (!state.current && state.files.length) await select(state.files[0].path);
+  } catch (error) {
+    $("progress-label").textContent = "Scan interrompu — " + error.message;
+    throw error;
+  } finally {
+    state.scanning = false;
+    setBusy(false);
+  }
 }
 // Le compteur d’aperçu empêche une réponse lente de remplacer un média sélectionné ensuite.
 async function select(p) {
@@ -618,6 +636,7 @@ function options() {
     outputDir: state.outputDir,
     script: state.script,
     perFile: {},
+    concurrency: Number($("concurrency").value),
   };
   document
     .querySelectorAll(
@@ -972,8 +991,18 @@ async function launch() {
     setBusy(true);
     $("cancel").disabled = true;
     try {
-      const result = await api.exportCSV(list.map((f) => f.path));
+      const result = await api.exportCSV(
+        list.map((f) => f.path),
+        Number($("concurrency").value),
+      );
+      if (result.canceled) {
+        $("progress-label").textContent = "Export CSV annulé";
+        $("progress").style.width = "0%";
+      }
       if (!result.canceled) {
+        $("progress").style.width = "100%";
+        $("progress-label").textContent =
+          `CSV exporté — ${result.count} vidéo(s)`;
         log(`CSV enregistré : ${result.path} — ${result.count} vidéo(s).`);
         if (result.errors)
           log(
@@ -1059,6 +1088,48 @@ $("modal-body").onclick = guard(async (e) => {
 });
 // Réception des événements du moteur : progression, résultats, journal et état disponible.
 api.onEvent((e) => {
+  if (e.type === "batch-progress") {
+    $("progress").style.width = `${e.progress * 100}%`;
+    $("progress-label").textContent =
+      `${e.completed}/${e.total} terminé(s) — ` +
+      e.active
+        .map(
+          (f) =>
+            `${f.source.split(/[\\/]/).pop()} : ${Math.round(f.progress * 100)} %`,
+        )
+        .join(" · ");
+    return;
+  }
+  if (e.type === "csv-progress") {
+    $("progress").style.width =
+      `${e.total ? (e.completed / e.total) * 95 : 0}%`;
+    $("progress-label").textContent =
+      e.phase === "write"
+        ? "Écriture du CSV…"
+        : `Analyse de la vidéo ${e.index} sur ${e.total} — ${e.file.split(/[\\/]/).pop()} (${e.completed} terminée(s))`;
+    return;
+  }
+  if (e.type === "scan") {
+    if (e.phase === "search") {
+      $("status").textContent = "Recherche des fichiers…";
+      $("progress-label").textContent =
+        "Recherche des fichiers…" + (e.directory ? " — " + e.directory : "");
+      $("progress").style.width = "0%";
+    } else if (["file", "progress"].includes(e.phase)) {
+      const text = `Analyse du fichier ${e.index} sur ${e.total} — ${e.file.split(/[\\/]/).pop()}`;
+      $("status").textContent = `Analyse ${e.index}/${e.total}`;
+      $("progress-label").textContent = text;
+      $("progress").style.width =
+        `${e.total ? (e.completed / e.total) * 100 : 0}%`;
+    } else if (e.phase === "done") {
+      $("progress").style.width = "100%";
+      $("progress-label").textContent =
+        `Scan terminé — ${e.added} média(s) chargé(s), ${e.ignored} ignoré(s)`;
+    } else if (e.phase === "error") {
+      $("progress-label").textContent = "Échec du scan — " + e.error;
+    }
+    return;
+  }
   if (e.type === "menu-action" && !state.busy) {
     $(e.id)?.click();
   }

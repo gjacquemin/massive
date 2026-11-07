@@ -2,24 +2,24 @@
 
 ## Par où commencer
 
-| Fichier                       | Responsabilité                                                           |
-| ----------------------------- | ------------------------------------------------------------------------ |
-| `src/ui/index.html`           | Structure de la fenêtre et boutons de traitement                         |
-| `src/ui/style.css`            | Apparence, disposition et adaptations aux fenêtres plus petites          |
-| `src/ui/app.js`               | État de l’interface, sélection des médias, timecodes et recettes de lot  |
-| `src/preload.cjs`             | Pont limité entre la page et Electron ; récupération des chemins déposés |
-| `src/main.cjs`                | Fenêtre, menus natifs, dialogues, IPC, aperçu et historique              |
-| `src/cli.cjs`                 | Mode terminal et menu interactif                                         |
-| `src/core/engine.cjs`         | Encodage, découpe, concaténation, renommage et orchestration du lot      |
-| `src/core/process.cjs`        | Exécution de FFmpeg/FFprobe, progression, annulation et logs             |
-| `src/core/csv.cjs` | Construction du tableau CSV : colonnes, mesures, échappement et compatibilité Excel |
-| `src/core/media.cjs`          | Collecte des fichiers, inspection et validation des segments             |
-| `src/core/media-response.cjs` | Lecture par plages d’octets pour la navigation dans l’aperçu             |
-| `src/core/metadata.cjs`       | Dates, tags, icônes et corbeille selon le système                        |
-| `src/core/rename.cjs`         | Prévisualisation des noms et résolution des collisions                   |
-| `src/core/rename-worker.cjs`  | Exécution du script de renommage personnalisé                            |
-| `native/MassiveMac.swift`     | Fonctions Finder natives, via requêtes JSON                              |
-| `resources/presets.json`      | Tailles et ratios initiaux copiés dans la configuration utilisateur      |
+| Fichier                       | Responsabilité                                                                      |
+| ----------------------------- | ----------------------------------------------------------------------------------- |
+| `src/ui/index.html`           | Structure de la fenêtre et boutons de traitement                                    |
+| `src/ui/style.css`            | Apparence, disposition et adaptations aux fenêtres plus petites                     |
+| `src/ui/app.js`               | État de l’interface, sélection des médias, timecodes et recettes de lot             |
+| `src/preload.cjs`             | Pont limité entre la page et Electron ; récupération des chemins déposés            |
+| `src/main.cjs`                | Fenêtre, menus natifs, dialogues, IPC, aperçu et historique                         |
+| `src/cli.cjs`                 | Mode terminal et menu interactif                                                    |
+| `src/core/engine.cjs`         | Encodage, découpe, concaténation, renommage et orchestration du lot                 |
+| `src/core/process.cjs`        | Exécution de FFmpeg/FFprobe, progression, annulation et logs                        |
+| `src/core/csv.cjs`            | Construction du tableau CSV : colonnes, mesures, échappement et compatibilité Excel |
+| `src/core/media.cjs`          | Collecte des fichiers, inspection et validation des segments                        |
+| `src/core/media-response.cjs` | Lecture par plages d’octets pour la navigation dans l’aperçu                        |
+| `src/core/metadata.cjs`       | Dates, tags, icônes et corbeille selon le système                                   |
+| `src/core/rename.cjs`         | Prévisualisation des noms et résolution des collisions                              |
+| `src/core/rename-worker.cjs`  | Exécution du script de renommage personnalisé                                       |
+| `native/MassiveMac.swift`     | Fonctions Finder natives, via requêtes JSON                                         |
+| `resources/presets.json`      | Tailles et ratios initiaux copiés dans la configuration utilisateur                 |
 
 ## Du bouton au fichier produit
 
@@ -61,3 +61,7 @@ Les scripts Playwright sont des outils de développement et demandent un environ
 ## Présentation du code
 
 JavaScript, HTML et CSS sont développés sur plusieurs lignes et formatés avec Prettier 3.6.2. Les commentaires décrivent le rôle des modules et les décisions importantes, notamment celles qui protègent les fichiers. Cette version vise la lisibilité sans modifier les traitements.
+
+## Traitements parallèles
+
+`src/core/pool.cjs` distribue les tâches avec une concurrence bornée et conserve l’ordre des résultats. Il attend la fin des tâches actives après une erreur ou une annulation. `scan.cjs` et l’export CSV utilisent ce même ordonnanceur. Le moteur crée un contexte par fichier pour isoler la progression, sérialise les écritures du journal et verrouille les noms de sortie homonymes. Les événements `batch-progress` et `csv-progress` alimentent le pied de fenêtre.

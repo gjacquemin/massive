@@ -110,8 +110,8 @@ Cliquer **Éditer mon script**, ou sélectionner un autre fichier `.cjs`. Le scr
 ```js
 module.exports = function (file, { formatDate }) {
   return file.basename
-    .replace(/^VID[_ -]?/i, '')
-    .replace(/_/g, ' ')
+    .replace(/^VID[_ -]?/i, "")
+    .replace(/_/g, " ")
     .trim();
 };
 ```
@@ -252,7 +252,7 @@ La publication protégée des résultats utilise des liens physiques : sous Wind
 
 ### Mettre à jour l’application macOS installée
 
-Relancez `Installer-macOS.command`, puis remplacez l’ancienne `Massive.app` dans Applications par la nouvelle application générée dans `dist`. Quittez complètement l’ancienne version avant de relancer celle du Dock. La version affichée en haut doit être **2.1.7**.
+Relancez `Installer-macOS.command`, puis remplacez l’ancienne `Massive.app` dans Applications par la nouvelle application générée dans `dist`. Quittez complètement l’ancienne version avant de relancer celle du Dock. La version affichée en haut doit être **2.1.9**.
 
 ## Version 2.1.1 — interface compacte
 
@@ -290,6 +290,18 @@ Correction de la troncature des réponses de processus : une réponse JSON de pl
 
 Le module **Export CSV** crée un tableau de toutes les vidéos de la liste, dans leur ordre actuel. Les images et fichiers audio sont ignorés. Cliquez sur **Exporter le CSV**, puis choisissez sa destination. Aucun traitement ni mise à la corbeille des sources n’est effectué.
 
-Une ligne contient le titre (métadonnée title ou nom sans extension), le nom et le chemin, le conteneur, la taille, la durée en secondes et timecode, le débit global et vidéo, le codec et profil, les dimensions, la fréquence moyenne d’images, le ratio, le format pixel, les pistes audio et leurs caractéristiques, le nombre de sous-titres et de chapitres, ainsi que les dates. Les débits sont ceux déclarés par FFprobe ; une information absente reste vide. Pour plusieurs pistes audio, les valeurs sont séparées par ` | ` dans le même ordre. Les dates de fichier sont au format ISO avec leur indication de fuseau.
+Une ligne contient le titre (métadonnée title ou nom sans extension), le nom et le chemin, le conteneur, la taille, la durée en secondes et timecode, le débit global et vidéo, le codec et profil, les dimensions, la fréquence moyenne d’images, le ratio, le format pixel, les pistes audio et leurs caractéristiques, le nombre de sous-titres et de chapitres, ainsi que les dates. Les débits sont ceux déclarés par FFprobe ; une information absente reste vide. Pour plusieurs pistes audio, les valeurs sont séparées par `|` dans le même ordre. Les dates de fichier sont au format ISO avec leur indication de fuseau.
 
 Le CSV utilise UTF-8 avec BOM, un séparateur point-virgule et une virgule décimale pour Excel en français. Les textes sont échappés et protégés contre l’interprétation en formules. Si un média est devenu illisible, sa ligne contient le chemin et une explication dans la colonne Erreur.
+
+## Version 2.1.8 — progression du scan
+
+Pendant la recherche, le pied de fenêtre affiche « Recherche des fichiers… ». Après le décompte, il affiche « Analyse du fichier x sur total — nom » et la barre avance après chaque fichier. Le journal indique les entrées, chaque dossier parcouru, les médias chargés, les fichiers ignorés et leurs erreurs, puis le bilan. Les commandes de traitement et d’ajout sont verrouillées pendant le scan. L’icône source reste disponible en vectoriel dans `resources/icon.svg`, en complément du format ICNS généré pour macOS.
+
+## Version 2.1.9 — traitements parallèles et progression CSV
+
+Le réglage **Tâches parallèles**, dans la zone de traitement, propose 1, 2, 3, 4, 6 ou 8 tâches simultanées (2 par défaut). Il s’applique à l’analyse des médias, à leur inspection pour le CSV et aux traitements indépendants du lot. Plusieurs processus FFmpeg/FFprobe peuvent travailler simultanément ; FFmpeg gère aussi ses propres threads. Réduisez cette valeur si la machine manque de mémoire ou si le disque ralentit.
+
+La concaténation et le renommage restent séquentiels. Les sources homonymes destinées au même dossier sont également traitées l’une après l’autre. L’ordre des médias chargés et des lignes CSV est conservé. Annuler un lot arrête les processus actifs et empêche le démarrage de nouveaux traitements ; l’application attend leur fin avant de libérer le lot.
+
+La progression affiche le bilan du lot et le pourcentage des fichiers actifs. L’export CSV affiche le nombre de vidéos analysées, puis l’étape d’écriture et la confirmation finale. L’icône vectorielle est conservée dans `resources/icon.svg`.

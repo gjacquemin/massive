@@ -601,3 +601,34 @@ test("inventaire CSV à partir d’une vraie vidéo FFprobe", async () => {
   assert.ok(csv.includes('"160";"120";"25"'));
   assert.equal((await fs.stat(source)).mtimeMs, before.mtimeMs);
 });
+
+test("lot parallèle : deux conversions actives et sorties valides", async () => {
+  const p = await out("parallel");
+  const a = path.join(p, "a.mp4"),
+    b = path.join(p, "b.mp4");
+  await fs.copyFile(source, a);
+  await fs.copyFile(source, b);
+  const worker = engine();
+  let active = 0,
+    peak = 0;
+  const execute = worker.executeFF;
+  worker.executeFF = async function (...args) {
+    active++;
+    peak = Math.max(peak, active);
+    try {
+      return await execute.apply(this, args);
+    } finally {
+      active--;
+    }
+  };
+  const result = await worker.batch([a, b], {
+    action: "convert",
+    concurrency: 2,
+    outputDir: path.join(p, "results"),
+  });
+  assert.equal(result.status, "done");
+  assert.equal(peak, 2);
+  assert.equal(result.results.length, 2);
+  for (const r of result.results)
+    assert.equal((await inspect(r.outputs[0])).kind, "video");
+});

@@ -945,3 +945,20 @@ input[type="number"]::-webkit-inner-spin-button {
     padding: 7px 2px;
   }
 }
+
+.parallel-setting {
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.parallel-setting select {
+  min-height: 28px;
+  padding: 3px 8px;
+}
+#progress-label {
+  display: block;
+  max-height: 36px;
+  overflow: auto;
+}

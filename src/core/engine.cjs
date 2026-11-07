@@ -788,28 +788,102 @@ class Engine {
         state.results.push(await this.concatenate(files, opts, signal));
         this.emit({ type: "item", ...state.results[0] });
       } else {
-        for (let i = 0; i < paths.length; i++) {
-          checkAbort(signal);
-          const source = paths[i];
-          this.emit({ type: "start", source, index: i, total: paths.length });
-          try {
-            const file = await inspect(source, { signal });
-            const per = opts.perFile?.[source] || {};
-            state.results.push(
-              await this.processOne(file, { ...opts, ...per }, signal),
-            );
-          } catch (e) {
-            state.results.push({
-              status: signal?.aborted ? "cancelled" : "error",
-              source,
-              error: e.message,
-              outputs: e.outputs || [],
+        let completed = 0,
+          writes = Promise.resolve();
+        const active = new Map(),
+          locks = new Map();
+        await require("./pool.cjs").parallelMap(
+          paths,
+          opts.concurrency,
+          async (source, i) => {
+            // Les sources homonymes du même dossier de sortie sont traitées en série.
+            const key = path
+              .join(
+                opts.outputDir || path.dirname(source),
+                path.parse(source).name,
+              )
+              .normalize("NFC")
+              .toLowerCase();
+            const previous = locks.get(key) || Promise.resolve();
+            let release;
+            const gate = new Promise((resolve) => {
+              release = resolve;
             });
-          }
-          this.emit({ type: "item", ...state.results.at(-1) });
-          await save();
-          if (signal?.aborted) break;
-        }
+            locks.set(
+              key,
+              previous.then(() => gate),
+            );
+            await previous;
+            let result;
+            try {
+              checkAbort(signal);
+              active.set(source, 0);
+              const report = () =>
+                this.emit({
+                  type: "batch-progress",
+                  completed,
+                  total: paths.length,
+                  active: Array.from(active, ([source, progress]) => ({
+                    source,
+                    progress,
+                  })),
+                  progress:
+                    (completed +
+                      Array.from(active.values()).reduce((a, b) => a + b, 0)) /
+                    paths.length,
+                });
+              report();
+              const worker = new Engine({
+                metadata: this.meta,
+                cacheDir: this.cacheDir,
+                onEvent: (event) => {
+                  if (event.type === "progress") {
+                    active.set(source, event.progress);
+                    report();
+                  } else this.emit({ ...event, source });
+                },
+              });
+              worker.executeFF = this.executeFF.bind(worker);
+              const file = await inspect(source, { signal });
+              result = await worker.processOne(
+                file,
+                { ...opts, ...(opts.perFile?.[source] || {}) },
+                signal,
+              );
+            } catch (error) {
+              result = {
+                status: signal?.aborted ? "cancelled" : "error",
+                source,
+                error: error.message,
+                outputs: error.outputs || [],
+              };
+            } finally {
+              release();
+            }
+            active.delete(source);
+            completed++;
+            state.results.push(result);
+            this.emit({ type: "item", ...result });
+            this.emit({
+              type: "batch-progress",
+              completed,
+              total: paths.length,
+              active: Array.from(active, ([source, progress]) => ({
+                source,
+                progress,
+              })),
+              progress:
+                (completed +
+                  Array.from(active.values()).reduce((a, b) => a + b, 0)) /
+                paths.length,
+            });
+            // Les écritures du journal restent séquentielles même si les traitements ne le sont pas.
+            writes = writes.then(save);
+            await writes;
+          },
+          { signal },
+        );
+        await writes;
       }
       state.status = signal?.aborted
         ? "cancelled"

@@ -96,6 +96,39 @@ const { pathToFileURL } = require("node:url");
   );
   await page.evaluate(() => window.sendDrop({ paths: ["/media"] }));
   await page.waitForSelector(".file-row");
+  await page.evaluate(() =>
+    window.sendEvent({
+      type: "scan",
+      phase: "file",
+      index: 2,
+      total: 3,
+      completed: 1,
+      file: "/media/Test.mp4",
+    }),
+  );
+  if (
+    !(await page.locator("#progress-label").textContent()).includes(
+      "Analyse du fichier 2 sur 3 — Test.mp4",
+    )
+  )
+    throw Error("Scan progress missing");
+  await page.evaluate(() =>
+    window.sendEvent({
+      type: "scan",
+      phase: "done",
+      total: 3,
+      completed: 3,
+      added: 2,
+      ignored: 1,
+    }),
+  );
+  if (
+    !(await page.locator("#progress-label").textContent()).includes(
+      "2 média(s) chargé(s), 1 ignoré(s)",
+    )
+  )
+    throw Error("Scan summary missing");
+
   await page.click('[data-action="trim"]');
   for (const id of process.env.MASSIVE_TEST_PLATFORM === "win32"
     ? ["opt-fast", "trash"]
@@ -327,6 +360,39 @@ const { pathToFileURL } = require("node:url");
   await page.click('[data-action="trim"]');
   if (!(await page.locator("#settings").isVisible()))
     throw Error("Encoding not restored");
+  await page.evaluate(() =>
+    window.sendEvent({
+      type: "batch-progress",
+      completed: 1,
+      total: 3,
+      progress: 0.5,
+      active: [{ source: "/media/b.mp4", progress: 0.5 }],
+    }),
+  );
+  if (!(await page.textContent("#progress-label")).includes("b.mp4 : 50 %"))
+    throw Error("Parallel progress missing");
+  await page.evaluate(() =>
+    window.sendEvent({
+      type: "csv-progress",
+      phase: "progress",
+      index: 2,
+      total: 3,
+      completed: 2,
+      file: "/media/b.mp4",
+    }),
+  );
+  if (!(await page.textContent("#progress-label")).includes("2 sur 3"))
+    throw Error("CSV progress missing");
+  await page.evaluate(() =>
+    window.sendEvent({
+      type: "csv-progress",
+      phase: "write",
+      total: 3,
+      completed: 3,
+    }),
+  );
+  if (!(await page.textContent("#progress-label")).includes("Écriture du CSV"))
+    throw Error("CSV write phase missing");
   if (errors.length) throw Error(errors.join("\n"));
   console.log(
     "UI: files, ordering, trim, chapters, segment editing, batch recipe and rename preview OK",
