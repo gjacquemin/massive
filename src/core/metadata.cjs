@@ -13,9 +13,21 @@ class Metadata {
     this.trashImpl = trash;
   }
   async native(data) {
-    return JSON.parse(
-      (await run(this.helper, [], { input: JSON.stringify(data) })).stdout,
-    );
+    // Une icône Finder TIFF encodée en base64 peut dépasser 16 Mio.
+    // La réponse doit rester entière : en couper le début détruit le JSON.
+    const { stdout } = await run(this.helper, [], {
+      input: JSON.stringify(data),
+      maxOutput: 256 * 1024 * 1024,
+    });
+    try {
+      return JSON.parse(stdout);
+    } catch (error) {
+      // Éviter de remplir le journal avec le contenu binaire de l’icône.
+      throw new Error(
+        `Réponse JSON invalide du composant macOS (${data.op}, ${Buffer.byteLength(stdout)} octets). Réinstallez Massive avec Installer-macOS.command.`,
+        { cause: error },
+      );
+    }
   }
   async ready() {
     if (process.platform === "darwin") await fs.access(this.helper, 1);

@@ -2,6 +2,7 @@
  * Exécution des outils externes, annulation et journal des commandes.
  * Les arguments sont transmis séparément, sans interprétation par un shell.
  */
+const { StringDecoder } = require("node:string_decoder");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -19,7 +20,13 @@ function binary(name) {
 function run(
   exe,
   args,
-  { signal, onLine, input, maxOutput = 16 * 1024 * 1024 } = {},
+  {
+    signal,
+    onLine,
+    input,
+    maxOutput = 16 * 1024 * 1024,
+    outputMode = "complete",
+  } = {},
 ) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error("Annulé"));
@@ -27,7 +34,9 @@ function run(
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
     });
-    let out = "",
+    let chunks = [],
+      outputBytes = 0,
+      outputError = null,
       err = "",
       pending = "",
       timer;
@@ -37,12 +46,31 @@ function run(
       timer.unref();
     };
     signal?.addEventListener("abort", abort, { once: true });
+    const decoder = new StringDecoder("utf8");
     child.stdout.on("data", (b) => {
-      out = (out + b).slice(-maxOutput);
-      pending += b;
-      const lines = pending.split(/[\r\n]/);
-      pending = lines.pop();
-      lines.forEach((l) => onLine?.(l));
+      if (outputError) return;
+      outputBytes += b.length;
+      if (outputMode === "tail") {
+        // Les journaux FFmpeg peuvent être bornés ; jamais une réponse JSON.
+        chunks = [Buffer.concat([...chunks, b]).subarray(-maxOutput)];
+      } else if (outputBytes > maxOutput) {
+        outputError = new Error(
+          `${path.basename(exe)} : réponse trop volumineuse (limite ${Math.round(maxOutput / 1024 / 1024)} Mio). Traitement arrêté sans tronquer les données.`,
+        );
+        chunks = [];
+        abort();
+        return;
+      } else {
+        // Conserver les octets jusqu’au décodage final protège aussi les accents
+        // dont les séquences UTF-8 peuvent chevaucher deux blocs du processus.
+        chunks.push(b);
+      }
+      if (onLine) {
+        pending += decoder.write(b);
+        const lines = pending.split(/[\r\n]/);
+        pending = lines.pop().slice(-maxOutput);
+        lines.forEach((line) => onLine(line));
+      }
     });
     child.stderr.on("data", (b) => {
       err = (err + b).slice(-maxOutput);
@@ -51,13 +79,14 @@ function run(
     child.on("error", done);
     child.on("close", (code) =>
       done(
-        code === 0
-          ? null
-          : new Error(
-              signal?.aborted
-                ? "Annulé"
-                : `${path.basename(exe)} (${code}) : ${err.slice(-4500)}`,
-            ),
+        outputError ||
+          (code === 0
+            ? null
+            : new Error(
+                signal?.aborted
+                  ? "Annulé"
+                  : `${path.basename(exe)} (${code}) : ${err.slice(-4500)}`,
+              )),
       ),
     );
     let settled = false;
@@ -66,7 +95,12 @@ function run(
       settled = true;
       clearTimeout(timer);
       signal?.removeEventListener("abort", abort);
-      error ? reject(error) : resolve({ stdout: out, stderr: err });
+      error
+        ? reject(error)
+        : resolve({
+            stdout: Buffer.concat(chunks).toString("utf8"),
+            stderr: err,
+          });
     }
     child.stdin.on("error", () => {});
     child.stdin.end(input || undefined);
@@ -93,6 +127,7 @@ async function ffmpeg(args, { signal, onProgress, duration = 0, onLog } = {}) {
   onLog?.("$ " + [executable, ...argv].map(quote).join(" "));
   return run(executable, argv, {
     signal,
+    outputMode: "tail",
     onLine(line) {
       const m = line.match(/^out_time_us=(\d+)/);
       if (m && duration)

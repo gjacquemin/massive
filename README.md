@@ -252,7 +252,7 @@ La publication protégée des résultats utilise des liens physiques : sous Wind
 
 ### Mettre à jour l’application macOS installée
 
-Relancez `Installer-macOS.command`, puis remplacez l’ancienne `Massive.app` dans Applications par la nouvelle application générée dans `dist`. Quittez complètement l’ancienne version avant de relancer celle du Dock. La version affichée en haut doit être **2.1.5**.
+Relancez `Installer-macOS.command`, puis remplacez l’ancienne `Massive.app` dans Applications par la nouvelle application générée dans `dist`. Quittez complètement l’ancienne version avant de relancer celle du Dock. La version affichée en haut doit être **2.1.6**.
 
 ## Version 2.1.1 — interface compacte
 
@@ -281,3 +281,7 @@ Code reformaté et commenté, guide `CODE.md`, lanceur `Lancer-macOS.command`. L
 ### Garder le nom original au renommage
 
 La case **Garder le nom original comme préfixe** est décochée par défaut. Cochée, elle place le nom source sans extension devant le nom généré, séparé par une espace : `Vacances.mp4` devient par exemple `Vacances 20260714 153000.mp4`. Avec un préfixe saisi, l’ordre est : nom original, espace, préfixe saisi, date. Avec un script personnalisé, le nom original précède le résultat du script. Les collisions continuent à modifier uniquement le nom généré, sans changer les dates des fichiers. En CLI : `--keep-original-name`.
+
+## Version 2.1.6 — réponses JSON volumineuses
+
+Correction de la troncature des réponses de processus : une réponse JSON de plus de 16 Mio pouvait perdre son début et échouer à la lecture, notamment avec une grande icône Finder encodée en base64. Les réponses du helper macOS sont conservées entières jusqu’à 256 Mio. Au-delà, le traitement échoue explicitement au lieu de lire des données tronquées. Les données UTF-8 fragmentées sont également conservées. Les journaux FFmpeg gardent leur propre mode de rétention limité.
