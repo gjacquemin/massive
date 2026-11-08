@@ -3,15 +3,22 @@ const fs = require("node:fs/promises"),
   path = require("node:path"),
   crypto = require("node:crypto");
 const { run, binary } = require("../process.cjs");
-const { collect } = require("../media.cjs");
 const { MediaCache, identity } = require("../media-cache.cjs");
 const { parallelMap } = require("../pool.cjs");
-const { signatures } = require("./signature.cjs");
+const { extract } = require("./extract.cjs");
+const { exactPair } = require("./exact.cjs");
 const { compare, settings } = require("./compare.cjs");
-const VERSION = 1;
+const VERSION = 2;
 const hash = (s) => crypto.createHash("sha256").update(s).digest("hex");
-const cacheName = (file, mode, scene) =>
-  hash(file + ":" + mode + ":" + scene) + ".json";
+const cacheName = (file, mode, scene, quickMethod = "fast", fastSamples = 16) =>
+  hash(
+    JSON.stringify([
+      file,
+      mode,
+      mode === "deep" ? null : quickMethod === "scenes" ? scene : fastSamples,
+      mode === "deep" ? null : quickMethod,
+    ]),
+  ) + ".json";
 async function atomic(file, value) {
   const temp = file + "." + crypto.randomUUID() + ".tmp";
   try {
@@ -36,7 +43,10 @@ async function analyze(
 ) {
   const o = settings(options),
     key = identity(await fs.stat(file));
-  const destination = path.join(cacheDir, cacheName(file, o.mode, o.scene));
+  const destination = path.join(
+    cacheDir,
+    cacheName(file, o.mode, o.scene, o.quickMethod, o.fastSamples),
+  );
   const cached = await read(destination);
   if (cached?.version === VERSION && cached.key === key) {
     emit({ type: "log", message: "Cache doublons : " + file });
@@ -45,111 +55,16 @@ async function analyze(
   const info = await mediaCache.get(file, { signal });
   if (info.kind !== "video") return null;
   const tmp = await fs.mkdtemp(path.join(cacheDir, "extract-"));
-  const rawFile = path.join(tmp, "frames.raw");
-  const times = [];
-  let pending = "",
-    lastFeedback = 0;
-  // Un seul décodage. Le secours de 8 s couvre aussi les longs plans sans coupe.
-  const filter =
-    o.mode === "deep"
-      ? "fps=1"
-      : `select='isnan(prev_selected_t)+gte(t-prev_selected_t,0.5)*gt(scene,${o.scene})+gte(t-prev_selected_t,8)'`;
-  const args = [
-    "-hide_banner",
-    "-nostdin",
-    "-nostats",
-    "-loglevel",
-    "info",
-    "-n",
-    "-i",
-    file,
-    "-map",
-    "0:v:0",
-    "-an",
-    "-vf",
-    filter + ",scale=160:120,format=gray,showinfo",
-    "-fps_mode",
-    "vfr",
-    "-threads",
-    "1",
-    "-f",
-    "rawvideo",
-    rawFile,
-  ];
-  emit({
-    type: "log",
-    message:
-      "$ " +
-      [binary("ffmpeg"), ...args].map((x) => JSON.stringify(x)).join(" "),
-  });
   try {
-    await run(binary("ffmpeg"), args, {
-      signal,
-      outputMode: "tail",
-      onLine(chunk) {
-        pending += chunk;
-        const lines = pending.split(/[\r\n]/);
-        pending = lines.pop();
-        for (const line of lines) {
-          const m = line.match(
-            /Parsed_showinfo.*\bn:\s*\d+.*pts_time:([\d.e+-]+)/,
-          );
-          if (m) {
-            times.push(Number(m[1]));
-            if (Date.now() - lastFeedback > 500) {
-              lastFeedback = Date.now();
-              emit({
-                type: "duplicate-detail",
-                file,
-                time: Number(m[1]),
-                duration: info.duration,
-                phase: "Décodage",
-              });
-            }
-          }
-        }
-      },
-    });
-    const handle = await fs.open(rawFile, "r"),
-      frames = [];
+    const { frames, preview } = await extract(info, tmp, o, { signal, emit });
     let thumb;
-    try {
-      for (let i = 0; i < times.length; i++) {
-        if (signal?.aborted) throw Error("Annulé");
-        const raw = Buffer.alloc(160 * 120);
-        const { bytesRead } = await handle.read(
-          raw,
-          0,
-          raw.length,
-          i * raw.length,
-        );
-        if (bytesRead !== raw.length)
-          throw Error("Images extraites incomplètes");
-        const views = await signatures(raw);
-        if (Date.now() - lastFeedback > 500) {
-          lastFeedback = Date.now();
-          emit({
-            type: "duplicate-detail",
-            file,
-            time: times[i],
-            duration: info.duration,
-            phase: "Signatures",
-          });
-        }
-        if (views.length) {
-          frames.push({ t: times[i], views });
-          if (!thumb) {
-            thumb = hash(file + key) + ".thumb";
-            await require("sharp")(raw, {
-              raw: { width: 160, height: 120, channels: 1 },
-            })
-              .jpeg()
-              .toFile(path.join(cacheDir, thumb));
-          }
-        }
-      }
-    } finally {
-      await handle.close();
+    if (preview) {
+      thumb = hash(file + key) + ".thumb";
+      await require("sharp")(preview, {
+        raw: { width: 96, height: 96, channels: 1 },
+      })
+        .jpeg()
+        .toFile(path.join(cacheDir, thumb));
     }
     if (identity(await fs.stat(file)) !== key)
       throw Error("Fichier modifié pendant son analyse");
@@ -161,6 +76,8 @@ async function analyze(
       thumb,
       mode: o.mode,
       scene: o.scene,
+      quickMethod: o.quickMethod,
+      fastSamples: o.fastSamples,
     };
     await atomic(destination, result);
     return result;
@@ -168,8 +85,9 @@ async function analyze(
     await fs.rm(tmp, { recursive: true, force: true });
   }
 }
+
 async function search({
-  root,
+  paths: inputPaths,
   cacheDir,
   options = {},
   emit = () => {},
@@ -178,17 +96,18 @@ async function search({
 }) {
   const o = settings(options);
   await fs.mkdir(cacheDir, { recursive: true });
-  const actualRoot = await fs.realpath(root),
-    actualCache = await fs.realpath(cacheDir);
+  if (!Array.isArray(inputPaths) || !inputPaths.length)
+    throw Error("Aucune vidéo à analyser");
+  // La sélection est explicite : ne jamais parcourir les dossiers voisins.
+  const paths = [...new Set(inputPaths.map((p) => path.resolve(p)))];
+  const actualCache = await fs.realpath(cacheDir);
   if (
-    actualCache === actualRoot ||
-    actualCache.startsWith(actualRoot + path.sep)
+    paths.some((p) => p === actualCache || p.startsWith(actualCache + path.sep))
   )
-    throw Error(
-      "Choisissez un dossier qui ne contient pas le cache de Massive.",
-    );
+    throw Error("Le cache de Massive ne peut pas être analysé comme source");
   const session = {
-    root: actualRoot,
+    version: VERSION,
+    paths,
     options: o,
     files: [],
     pairs: [],
@@ -216,12 +135,7 @@ async function search({
   const analyzed = [];
   let completed = 0,
     comparisons = 0;
-  progress("Recherche des fichiers", 0, 0);
-  const paths = await collect([actualRoot], true, {
-    signal,
-    onDirectory: (p) =>
-      emit({ type: "log", message: "Dossier doublons : " + p }),
-  });
+  progress("Vidéos de la liste", 0, paths.length);
   // Les fichiers non vidéo sont inspectés comme dans l'import standard, sans supposer une extension.
   let comparisonQueue = Promise.resolve();
   try {
@@ -248,7 +162,26 @@ async function search({
             comparisonQueue = comparisonQueue.then(async () => {
               for (const previous of analyzed) {
                 if (signal?.aborted) return;
-                const pair = await compare(previous, entry, o, signal);
+                const saveEntry = (record) =>
+                  atomic(
+                    path.join(
+                      cacheDir,
+                      cacheName(
+                        record.info.path,
+                        record.mode,
+                        record.scene,
+                        record.quickMethod,
+                        record.fastSamples,
+                      ),
+                    ),
+                    record,
+                  );
+                const pair =
+                  (await exactPair(previous, entry, {
+                    signal,
+                    save: saveEntry,
+                    emit,
+                  })) || (await compare(previous, entry, o, signal));
                 comparisons++;
                 progress(
                   "Comparaisons",
@@ -294,7 +227,7 @@ async function search({
 }
 async function restore(cacheDir) {
   const s = await read(path.join(cacheDir, "session.json"));
-  if (!s) return null;
+  if (!s || s.version !== VERSION) return null;
   const valid = [];
   for (const f of s.files) {
     try {

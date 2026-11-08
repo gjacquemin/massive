@@ -252,7 +252,7 @@ La publication protégée des résultats utilise des liens physiques : sous Wind
 
 ### Mettre à jour l’application macOS installée
 
-Relancez `Installer-macOS.command`, puis remplacez l’ancienne `Massive.app` dans Applications par la nouvelle application générée dans `dist`. Quittez complètement l’ancienne version avant de relancer celle du Dock. La version affichée en haut doit être **2.2.0**.
+Relancez `Installer-macOS.command`, puis remplacez l’ancienne `Massive.app` dans Applications par la nouvelle application générée dans `dist`. Quittez complètement l’ancienne version avant de relancer celle du Dock. La version affichée en haut doit être **2.3.0**.
 
 ## Version 2.1.1 — interface compacte
 
@@ -317,3 +317,15 @@ Les paramètres, calculs et limites sont détaillés dans **DOUBLONS.md**. Le mo
 Le nombre de tâches parallèles par défaut passe à **4**. L’analyse du contenu s’exécute dans un Worker Node, avec les outils FFmpeg/FFprobe et le pool commun. Les autres traitements sont conservés.
 
 L’export CSV réutilise désormais un **cache de métadonnées en mémoire**, partagé avec l’ajout des fichiers et alimenté par les analyses de doublons. À chaque accès, l’identité disque (volume, inode, taille, dates de modification et de changement) est vérifiée. Un fichier modifié est réinspecté. Ce cache mémoire est vidé en quittant Massive ; le cache des signatures de doublons reste sur disque.
+
+## Version 2.2.1 — sélection commune pour les doublons
+
+Le module **Doublons** utilise directement les vidéos de la liste de gauche, ajoutées par boutons, dépôt dans la fenêtre ou dépôt sur l’icône du Dock. Le choix de dossier propre au module est retiré. Les scans rapide et approfondi analysent cette même liste, sans ajouter de fichiers voisins. Audio et images sont ignorés. Pour charger un dossier récursivement, utilisez **+ Dossiers & sous-dossiers**. Le cache et la reprise sont conservés.
+
+## Version 2.3.0 — moteur de doublons de l’outil fourni
+
+Reprise des empreintes et de l’alignement temporel de `duplicate.zip` : captures début/fin par défaut, mode scènes disponible, recadrages multiples et pistes prudentes identifiées. Les copies binaires sont vérifiées par SHA-256. Voir [DOUBLONS.md](DOUBLONS.md) pour les seuils, pourcentages et limites. Les anciennes signatures incompatibles sont recalculées une fois, sans purger les caches existants.
+
+Les fenêtres d’ajout et de sélection de dossier retrouvent le dernier dossier choisi, même après redémarrage. Si ce dossier a disparu, elles utilisent son premier parent accessible.
+
+L’installateur conserve les caches npm/Electron et les dépendances existantes. Il installe avec `--prefer-offline`, vérifie Electron puis utilise sa distribution locale pour empaqueter l’application ; pas de téléchargement supplémentaire du même Electron par electron-builder. Une dépendance absente peut toujours nécessiter Internet.

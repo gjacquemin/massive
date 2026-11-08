@@ -69,7 +69,11 @@ JavaScript, HTML et CSS sont développés sur plusieurs lignes et formatés avec
 ## Module doublons et cache médias
 
 - `core/media-cache.cjs` : cache mémoire des métadonnées, vérifié par `stat` avant chaque lecture. Utilisé par l’import et le CSV ; transmis au Worker puis alimenté par ses résultats.
-- `core/duplicates/signature.cjs` : retrait des bandes, vues centrales, hash perceptuel DCT et grille de luminance.
+- `core/duplicates/fingerprint.cjs` : empreintes du projet fourni, retrait des bandes et recadrages multiples.
+- `core/duplicates/extract.cjs` : captures ciblées, scènes ou 1 image/s avec FFmpeg partagé.
+- `core/duplicates/match.cjs` et `sparse-match.cjs` : alignements décalés, stricts ou prudents.
+- `core/duplicates/exact.cjs` : copies binaires vérifiées par SHA-256.
+- `core/dialog-paths.cjs` : dernier dossier choisi, sauvegardé entre les lancements.
 - `core/duplicates/compare.cjs` : candidats indexés, alignements décalés et couverture temporelle.
 - `core/duplicates/search.cjs` : cache JSON versionné, extraction dans un dossier temporaire, reprise et session persistante.
 - `core/duplicates/worker.cjs` : calcul hors du thread principal ; annulation relayée aux processus par AbortSignal.

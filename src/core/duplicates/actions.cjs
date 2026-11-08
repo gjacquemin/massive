@@ -73,7 +73,16 @@ async function mutate(
       record.info.name = path.basename(target);
       record.key = key;
       await atomic(
-        path.join(cacheDir, cacheName(target, record.mode, record.scene)),
+        path.join(
+          cacheDir,
+          cacheName(
+            target,
+            record.mode,
+            record.scene,
+            record.quickMethod,
+            record.fastSamples,
+          ),
+        ),
         record,
       );
     }

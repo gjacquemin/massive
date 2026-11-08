@@ -1,195 +1,84 @@
-/** Alignement à vitesse constante : vote sur les décalages puis intervalles vérifiés. */
-const { distance } = require("./signature.cjs");
-const tick = () => new Promise((r) => setImmediate(r));
+/** Adaptateur du moteur fourni : même détection, résultats au format de Massive. */
+const { compare: referenceCompare } = require("./match.cjs");
 function settings(o = {}) {
-  const number = (k, d, min, max) =>
-    Math.min(
-      max,
-      Math.max(min, Number.isFinite(Number(o[k])) ? Number(o[k]) : d),
+  const n = (key, value, min, max) =>
+    Math.max(
+      min,
+      Math.min(max, Number.isFinite(Number(o[key])) ? Number(o[key]) : value),
     );
   return {
     mode: o.mode === "deep" ? "deep" : "quick",
-    scene: number("scene", 0.22, 0.01, 1),
-    distance: number("distance", 10, 0, 24),
-    pixel: number("pixel", 0.22, 0.01, 0.6),
-    minPercent: number("minPercent", 0, 0, 100),
-    endPercent: number("endPercent", 10, 0, 50),
-    minSeconds: number("minSeconds", 3, 1, 120),
-    concurrency: number("concurrency", 4, 1, 8),
+    quickMethod: o.quickMethod === "scenes" ? "scenes" : "fast",
+    fastSamples: Math.round(n("fastSamples", 16, 4, 64)),
+    scene: n("scene", 0.3, 0.01, 1),
+    distance: n("distance", 10, 0, 20),
+    denseDistance: n("denseDistance", 12, 0, 24),
+    extendedEnabled: o.extendedEnabled !== false,
+    extendedDistance: n("extendedDistance", 16, 0, 24),
+    extendedMaxMean: n("extendedMaxMean", 13, 0, 24),
+    minMatches: Math.round(n("minMatches", 3, 3, 16)),
+    offsetTolerance: n("offsetTolerance", 0.3, 0.05, 2),
+    minPercent: n("minPercent", 0, 0, 100),
+    endPercent: n("endPercent", 10, 0, 50),
+    minSeconds: n("minSeconds", 8, 1, 120),
+    concurrency: n("concurrency", 4, 1, 8),
   };
-}
-function merged(intervals) {
-  const out = [];
-  for (const [s, e] of intervals.sort((a, b) => a[0] - b[0])) {
-    const last = out.at(-1);
-    if (last && s <= last[1] + 0.01) last[1] = Math.max(e, last[1]);
-    else out.push([s, e]);
-  }
-  return out;
 }
 async function compare(a, b, options = {}, signal) {
-  const o = settings(options),
-    index = new Map();
-  // Index par octet du hash. Limite la recherche sans comparer tous les timecodes entre eux.
-  b.frames.forEach((f, j) =>
-    f.views.forEach((v) =>
-      v.h.forEach((n, k) => {
-        const key = k + ":" + n;
-        if (!index.has(key)) index.set(key, new Set());
-        index.get(key).add(j);
-      }),
-    ),
+  const o = settings(options);
+  const r = await referenceCompare(
+    { file: a.info, frames: a.frames },
+    { file: b.info, frames: b.frames },
+    o.mode === "deep" ? 1 : 4,
+    o.minSeconds,
+    () => !!signal?.aborted,
+    {
+      matchDistance: o.distance,
+      denseDistance: o.denseDistance,
+      extendedEnabled: o.extendedEnabled,
+      extendedDistance: Math.max(o.distance, o.extendedDistance),
+      extendedMaxMean: Math.min(o.extendedMaxMean, o.extendedDistance),
+      minMatches: o.minMatches,
+      offsetTolerance: o.offsetTolerance,
+    },
   );
-  const votes = new Map();
-  let loops = 0;
-  for (const fa of a.frames) {
-    if (signal?.aborted) throw Error("Annulé");
-    const candidates = new Set();
-    fa.views.forEach((v) =>
-      v.h.forEach((n, k) =>
-        index.get(k + ":" + n)?.forEach((j) => candidates.add(j)),
-      ),
-    );
-    const hits = [];
-    for (const j of candidates) {
-      const fb = b.frames[j];
-      let best = null;
-      for (const va of fa.views)
-        for (const vb of fb.views) {
-          const d = distance(va, vb);
-          if (
-            d.h <= o.distance &&
-            d.g <= o.pixel &&
-            (!best || d.h + d.g * 16 < best.h + best.g * 16)
-          )
-            best = d;
-        }
-      if (best) hits.push({ ta: fa.t, tb: fb.t, d: best.h, g: best.g });
-      if (++loops % 1500 === 0) {
-        await tick();
-        if (signal?.aborted) throw Error("Annulé");
-      }
-    }
-    // Les répétitions visuelles peuvent voter pour plusieurs décalages ; pas d'unicité prématurée.
-    for (const h of hits) {
-      const k = Math.round(h.tb - h.ta);
-      if (!votes.has(k)) votes.set(k, []);
-      votes.get(k).push(h);
-    }
-  }
-  let winner = null;
-  for (const [offset] of [...votes]
-    .sort((a, b) => b[1].length - a[1].length)
-    .slice(0, 12)) {
-    const matches = [
-      ...(votes.get(offset - 1) || []),
-      ...(votes.get(offset) || []),
-      ...(votes.get(offset + 1) || []),
-    ].filter((h) => Math.abs(h.tb - h.ta - offset) <= 0.8);
-    // Un seul correspondant par image de chaque vidéo.
-    matches.sort((a, b) => a.d - b.d || a.g - b.g);
-    const usedA = new Set(),
-      usedB = new Set(),
-      unique = [];
-    for (const h of matches)
-      if (!usedA.has(h.ta) && !usedB.has(h.tb)) {
-        usedA.add(h.ta);
-        usedB.add(h.tb);
-        unique.push(h);
-      }
-    unique.sort((a, b) => a.ta - b.ta);
-    if (unique.length < 3) continue;
-    const radius = o.mode === "deep" ? 0.5 : 4;
-    const ranges = merged(
-      unique
-        .map((h) => [
-          Math.max(0, h.ta - radius, -offset),
-          Math.min(a.info.duration, b.info.duration - offset, h.ta + radius),
-        ])
-        .filter(([s, e]) => e > s),
-    );
-    const common = ranges.reduce((n, [s, e]) => n + e - s, 0);
-    if (common < o.minSeconds) continue;
-    // Pourcentage : deux couvertures, filtre basé sur la vidéo la PLUS COURTE.
-    const coverageA = (100 * common) / a.info.duration,
-      coverageB = (100 * common) / b.info.duration;
-    if (Math.max(coverageA, coverageB) < o.minPercent) continue;
+  if (!r) return null;
+  // Même règle de présentation que l'outil fourni : les inclusions ne sont pas filtrées.
+  if (r.type === "passage") {
+    if (Math.max(r.coverageA, r.coverageB) * 100 < o.minPercent) return null;
     if (
       o.endPercent > 0 &&
-      unique.every(
-        (h) =>
-          h.ta >= a.info.duration * (1 - o.endPercent / 100) &&
-          h.tb >= b.info.duration * (1 - o.endPercent / 100),
-      )
+      (r.startA >= a.info.duration * (1 - o.endPercent / 100) - 1e-6 ||
+        r.startB >= b.info.duration * (1 - o.endPercent / 100) - 1e-6)
     )
-      continue;
-    const score = Math.round(
-      100 * (1 - unique.reduce((n, h) => n + h.d / 64, 0) / unique.length),
-    );
-    const classification =
-      Math.min(coverageA, coverageB) >= 90
-        ? "Doublon visuel complet"
-        : Math.max(coverageA, coverageB) >= 90
-          ? Math.min(a.info.duration, b.info.duration) /
-              Math.max(a.info.duration, b.info.duration) >=
-            0.5
-            ? "Version raccourcie"
-            : "Extrait inclus"
-          : "Segments communs";
-    const result = {
-      a: a.info.path,
-      b: b.info.path,
-      score,
-      confidence: Math.round(
-        score * 0.6 + Math.min(coverageA, coverageB) * 0.4,
-      ),
-      common,
-      coverageA,
-      coverageB,
-      offset,
-      matches: unique.length,
-      classification,
-      mode: o.mode,
-      ranges: ranges.map(([start, end]) => ({
-        a: [start, end],
-        b: [start + offset, end + offset],
-      })),
-    };
-    if (!winner || common > winner.common) winner = result;
+      return null;
   }
-  return winner;
-}
-function rank(a, b) {
-  return (
-    b.size - a.size || (b.bitRate || 0) - (a.bitRate || 0) || b.mtime - a.mtime
-  );
-}
-function groups(files, pairs) {
-  const byPath = new Map(files.map((f) => [f.path, f])),
-    parent = new Map(files.map((f) => [f.path, f.path]));
-  const root = (p) => {
-    while (parent.get(p) !== p) p = parent.get(p);
-    return p;
+  const classification =
+    r.type === "quasi"
+      ? "Doublon visuel complet"
+      : r.type === "inclusion"
+        ? Math.min(a.info.duration, b.info.duration) /
+            Math.max(a.info.duration, b.info.duration) >=
+          0.5
+          ? "Version raccourcie"
+          : "Extrait inclus"
+        : "Segments communs";
+  return {
+    a: a.info.path,
+    b: b.info.path,
+    score: r.score,
+    confidence: r.score,
+    common: r.common,
+    coverageA: r.coverageA * 100,
+    coverageB: r.coverageB * 100,
+    offset: r.timeOffset ?? r.startB - r.startA,
+    matches: r.matchedFrames,
+    meanDistance: r.meanDistance,
+    classification,
+    mode: o.mode,
+    estimated: !!r.estimated,
+    matchPolicy: r.matchPolicy || "strict",
+    ranges: [{ a: [r.startA, r.endA], b: [r.startB, r.endB] }],
   };
-  const valid = pairs.filter((p) => byPath.has(p.a) && byPath.has(p.b));
-  for (const p of valid) parent.set(root(p.a), root(p.b));
-  const buckets = new Map();
-  for (const f of files) {
-    const k = root(f.path);
-    if (!buckets.has(k)) buckets.set(k, []);
-    buckets.get(k).push(f);
-  }
-  return [...buckets.values()]
-    .filter((g) => g.length > 1)
-    .map((g) => ({
-      files: g.sort(rank),
-      pairs: valid.filter((p) => g.some((f) => f.path === p.a)),
-      score: Math.max(
-        ...valid
-          .filter((p) => g.some((f) => f.path === p.a))
-          .map((p) => p.confidence ?? p.score),
-      ),
-    }))
-    .sort((a, b) => b.score - a.score);
 }
-module.exports = { compare, settings, groups };
+module.exports = { compare, settings };

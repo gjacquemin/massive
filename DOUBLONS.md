@@ -1,78 +1,78 @@
-# Recherche de doublons — Massive 2.2.0
+# Recherche de doublons — Massive 2.3.0
 
-## Utilisation
+## Utilisation et intégration
 
-Ouvrez **Doublons**, choisissez un **DOSSIER À ANALYSER**, puis lancez le scan rapide. Le parcours inclut les sous-dossiers, ignore les entrées cachées et les liens symboliques, comme l’import standard. Les fichiers non vidéo sont ignorés ; les fichiers illisibles figurent dans le journal et dans les erreurs. La sélection de fichiers des autres traitements est conservée.
+Ajoutez les vidéos à gauche, par les boutons, le dépôt dans la fenêtre ou le Dock. Le module **Doublons** utilise uniquement cette liste : aucun dossier supplémentaire n’est demandé. Pour parcourir les sous-dossiers, utilisez le bouton commun **+ Dossiers & sous-dossiers**. Audio et images sont ignorés.
 
-Les résultats arrivent progressivement et sont triés par un indice de priorité combinant similarité et couverture. Dans chaque groupe, la première carte est le fichier le plus volumineux, puis, à taille égale, celui au débit le plus élevé, puis le plus récemment modifié. Ce classement ne garantit pas la meilleure qualité perceptuelle.
+Lancez **Scan rapide / reprendre**. Les groupes apparaissent progressivement, classés par leur meilleur score. L’analyse approfondie reste manuelle et analyse toute la liste à 1 image/s. Elle remplace les résultats rapides. Le journal, FFmpeg/FFprobe, le cache des métadonnées, les aperçus et la gestion des tâches sont ceux de Massive. Les comparaisons s’exécutent dans un Worker ; les extractions sont parallèles (4 par défaut). Annuler interrompt les tâches ; relancer réutilise les analyses terminées. Une extraction partielle est recommencée.
 
-Un groupe est une composante de correspondances : A peut ressembler à B et B à C sans que A ressemble à C. Chaque lien est donc détaillé sous les lecteurs ; ne concluez pas que tout le groupe est interchangeable.
+La première version affichée est la plus volumineuse, puis celle au meilleur débit et enfin la plus récente. Ce classement ne garantit pas la qualité perceptuelle. Un groupe peut réunir A↔B et B↔C sans lien A↔C : les correspondances sont détaillées sous les lecteurs.
 
-L’analyse approfondie est manuelle et porte sur tout le dossier, y compris les fichiers pour lesquels le scan rapide n’a trouvé aucun lien. Elle remplace les résultats affichés avec une mesure plus dense. Annulez avec le bouton commun du pied de fenêtre. Relancez le même mode pour réutiliser les fichiers terminés. Une extraction interrompue est recalculée ; les fichiers terminés ne le sont pas. Les comparaisons sont recalculées depuis les signatures, ce qui permet de modifier les seuils sans redécoder les vidéos.
+## Moteur repris de l’outil fourni
 
-## Images analysées
+Cette version reprend les algorithmes de `duplicate.zip` fourni par Guillaume : `fingerprint`, `sparse-match`, `match` et leurs réglages. Adaptations : CommonJS, annulation coopérative, cache JSON versionné et événements de Massive. Le serveur autonome et SQLite ne sont pas ajoutés. L’ancien filtre supplémentaire de luminance est retiré.
 
-- **Rapide** : première image, changements de scène de score FFmpeg supérieur à 0,22, espacés d’au moins 0,5 seconde, plus une image de secours après 8 secondes sans sélection. Le décodage parcourt tout le film : « rapide » réduit surtout le nombre de signatures et de comparaisons, pas nécessairement le coût de lecture.
-- **Approfondi** : filtre `fps=1`, soit une image par seconde.
-- Les images sont réduites à 160 × 120 en luminance. Les lignes/colonnes de bord contenant au moins 97 % de pixels inférieurs à 24/255 sont retirées, dans une limite de 35 % par côté.
-- Le contenu est étiré en 32 × 32 pour neutraliser la résolution et les changements de proportions. Cinq vues sont comparées : entière, centre horizontal à 75 % et 56,25 %, centre vertical à 75 % et 56,25 %. Cela tolère aussi certains recadrages centrés.
-- Chaque vue produit un hash perceptuel DCT de 64 bits (bit continu neutralisé) et une grille 8 × 8 de luminance centrée/réduite. Les vues d’écart-type inférieur à 10/255 sont ignorées : elles apportent trop peu d’information.
+- **Captures début / fin**, mode rapide par défaut comme dans l’outil fourni : 16 captures ciblées. Un tiers est ancré au début, un tiers à la fin, avec des repères tous les 4 s ; le reste est réparti dans la vidéo. Les repères de fin facilitent la comparaison après suppression du début.
+- **Scènes**, mode rapide optionnel : première image, changements de scène dépassant 0,30 (écart minimum 0,5 s), et repères périodiques toutes les 4 s. Ce mode décode toute la vidéo.
+- **Approfondi** : 1 image/s, avec remise à zéro de la base temporelle.
+- Images réduites à 96 × 96 en niveaux de gris. Empreinte perceptuelle DCT de 63 bits utiles. Plusieurs vues sont comparées : entière, bandes retirées, centre à 80 %, recadrages 9:16, carré et 16:9 aux positions 20/50/80 %. Ratio des pixels et rotation sont pris en compte. Les bords presque noirs (98 % des pixels sous 22/255) peuvent être retirés jusqu’à 28 % par côté.
+- **Copies exactes** : à taille égale, comparaison d’échantillons binaires début/milieu/fin, puis SHA-256 intégral si les échantillons concordent. Cela retrouve aussi les copies noires ou fixes, rejetées par la comparaison visuelle. Les empreintes binaires sont mises en cache.
 
-## Alignement et réglages
+## Réglages
 
-| Réglage                          | Défaut         | Effet                                                                                                                                     |
-| -------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| Changement de scène              | 0,22           | Plus bas : davantage d’images dans le scan rapide. Change le cache rapide.                                                                |
-| Distance visuelle maximale       | 10 bits sur 64 | Distance de Hamming entre hashes. Plus bas : plus strict.                                                                                 |
-| Écart de luminance normalisée    | 0,22           | Écart moyen absolu de la grille, divisée par 64 après quantification à 32 unités par écart-type. Plus bas : plus strict.                  |
-| Couverture minimum du plus court | 0 %            | Désactivé. À 20 %, exige une durée commune estimée d’au moins 20 % de la vidéo la plus courte.                                            |
-| Exclusion de fin                 | 10 %           | Écarte un alignement si tous ses points correspondants sont dans les 10 derniers pour cent des deux vidéos. 0 désactive cette règle.      |
-| Durée commune minimum            | 3 s            | Rejette les alignements dont les plages estimées totalisent moins de 3 s. Il faut aussi au moins trois images correspondantes distinctes. |
-| Tâches parallèles                | 4              | Nombre d’analyses FFmpeg simultanées, réglable dans la barre commune.                                                                     |
+| Paramètre | Défaut | Effet |
+| --- | --- | --- |
+| Captures ciblées | 16 | De 4 à 64 ; davantage augmente le coût et les chances de rencontrer un passage commun. |
+| Changement de scène | 0,30 | Utilisé seulement en mode scènes ; plus faible sélectionne davantage d’images. |
+| Distance visuelle, captures | 10 bits | Distance de Hamming maximale pour une correspondance forte. |
+| Distance scènes / approfondi | 12 bits | Seuil du comparateur dense. |
+| Pistes prudentes | Activées | Deuxième passe seulement si aucune correspondance stricte n’est trouvée. |
+| Distance étendue | 16 bits | Tolérance des pistes prudentes. Au moins aussi élevée que le seuil strict. |
+| Distance moyenne étendue | 13 bits | Limite moyenne des correspondances prudentes. Bornée au seuil étendu. |
+| Correspondances minimum | 3 | Captures strictes ; les pistes prudentes exigent au moins 4 captures dont 2 fortes. |
+| Tolérance de décalage | 0,30 s | Captures : marge autour d’un décalage temporel constant. |
+| Durée commune minimum | 8 s | Les pistes prudentes exigent au moins 12 s. |
+| Couverture minimum | 0 % | Désactivée ; filtre les simples passages, sur la durée du plus court. |
+| Exclusion de fin | 10 % | Filtre les simples passages situés entièrement dans la zone finale de l’une ou l’autre vidéo. 0 désactive. |
 
-L’index utilise les octets du hash pour trouver des candidats partageant au moins un octet au même emplacement. Les candidats doivent satisfaire **les deux** seuils, sur au moins une paire de vues. Ils votent pour le décalage `temps B − temps A`, arrondi à la seconde. Les douze décalages recueillant le plus de votes sont examinés, avec une tolérance de 0,8 seconde et au plus un correspondant par image de chaque vidéo. L’alignement retenu maximise la durée commune estimée, parmi ceux qui respectent les filtres.
+Les captures votent pour des décalages arrondis au quart de seconde ; les 20 meilleurs sont examinés. L’ordre temporel doit être conservé. Une coupe de 15 s au début correspond à un décalage B−A de −15 s, et non à une comparaison aux mêmes timecodes.
 
-Une coupe de quinze secondes au début donne donc un décalage proche de −15 s lorsque A est l’original et B la version coupée. Les vidéos ne sont pas comparées seulement aux mêmes timecodes. La vitesse de lecture est supposée identique.
+Le comparateur dense recherche des candidats par bandes de 16 bits, avec sondage des bandes différant d’un bit, puis examine les 12 meilleurs décalages. Il exige une densité de correspondances d’au moins 65 %, des images suffisamment variées, et au moins 5 images en approfondi (3 en scènes, réparties sur au moins 3 fenêtres temporelles). Les séquences constituées uniquement d’une image fixe sont rejetées visuellement.
 
-## Plages, pourcentages et catégories
+## Plages, pourcentages et scores
 
-Autour de chaque point retenu, l’intervalle estimé couvre ±0,5 s en approfondi et ±4 s en rapide. Les intervalles sont bornés aux durées des deux vidéos, puis fusionnés lorsqu’ils se touchent. Les trous restent des plages séparées. Leur somme donne la durée commune C, sans double comptage.
+La plage rapide va du premier au dernier point compatible avec le décalage médian. Sa durée C est bornée aux durées restantes des deux vidéos. **Elle ne prouve pas la continuité entre les captures.** En mode dense, C vaut dernier point − premier point + pas (1 s en approfondi, 4 s en scènes), borné aux durées restantes. Les ruptures dépassant 2,1 fois le pas séparent les plages ; le meilleur alignement est retenu. Il ne s’agit pas de points de montage précis ni d’un inventaire exhaustif de tous les passages.
 
-- Couverture A = `100 × C / durée A`.
-- Couverture B = `100 × C / durée B`.
-- Le filtre minimum utilise `max(couverture A, couverture B)`, soit la couverture du **plus court**.
+Couverture A = `100 × C / durée A` ; couverture B = `100 × C / durée B`. Le filtre minimum utilise le maximum des deux, donc la couverture du **plus court**. Un extrait de 30 s entièrement retrouvé dans un film de 300 s couvre respectivement 100 % et 10 %. Les inclusions ne sont pas soumises aux filtres de couverture et de fin, conformément à l’outil fourni.
 
-Exemple : un extrait de 30 s retrouvé entièrement dans un film de 300 s a une couverture de 100 % pour l’extrait et de 10 % pour le film. Il passe le seuil de 20 %. Le seuil de 0 % n’impose aucune proportion, mais les minima de trois images et de durée commune s’appliquent toujours.
+Catégories indicatives, reprenant les seuils de l’outil :
 
-Les catégories sont indicatives :
+| Catégorie | Captures | Scènes / approfondi |
+| --- | --- | --- |
+| Doublon visuel complet | Couverture des deux ≥ 75 % | Couverture des deux ≥ 85 % |
+| Inclusion | Sinon, couverture du plus court ≥ 70 % | Sinon, couverture du plus court ≥ 80 % |
+| Segments communs | Autres liens admissibles | Autres liens admissibles |
 
-- **Doublon visuel complet** : au moins 90 % des deux vidéos couverts.
-- **Version raccourcie** : au moins 90 % du plus court couvert et sa durée représente au moins la moitié du plus long.
-- **Extrait inclus** : au moins 90 % du plus court couvert et sa durée représente moins de la moitié du plus long.
-- **Segments communs** : les autres liens admissibles.
+Une inclusion est nommée **Version raccourcie** si la durée du plus court représente au moins la moitié du plus long, sinon **Extrait inclus**. « Complet » est une catégorie heuristique, pas une preuve d’identité intégrale. Seul le libellé **Copie identique (SHA-256)** indique une identité binaire vérifiée.
 
-Pour le tri, chaque lien reçoit un indice de priorité : `0,6 × score visuel + 0,4 × min(couverture A, couverture B)`. Le groupe utilise le meilleur indice de ses liens. Cela place généralement les doublons complets devant les petits segments communs. Cet indice est heuristique, non probabiliste.
+Score des captures : `55 + 25 × (1 − distance moyenne / 12) + 12 × proportion de captures correspondantes`, arrondi et plafonné à 92 (75 pour une piste prudente). Score dense : `100 × (0,65 × (1 − distance moyenne / 32) + 0,20 × densité + 0,15 × min(1, nombre de correspondances / 8))`, arrondi et plafonné à 99. Les copies SHA-256 reçoivent 100. Ces scores ne sont pas des probabilités.
 
-Le score affiché est `100 × (1 − distance de Hamming moyenne / 64)` sur les images retenues, arrondi. C’est un score visuel, **pas une probabilité** ni une vérification binaire. Un générique partagé peut avoir un score très élevé. Le filtre de fin est appliqué sur les points réellement observés, avant l’élargissement des plages ; il ne retire pas les génériques communs situés hors de la zone finale des deux vidéos.
+Le filtre de fin écarte uniquement un **simple passage** dont le début est situé au-delà de `durée × (1 − pourcentage / 100)` dans au moins l’une des deux vidéos. Il peut donc aussi cacher un passage légitime en fin de film. Il ne protège pas contre un générique situé hors de cette zone ou classé comme inclusion.
 
-## Cache et fichiers
+## Cache, renommage et corbeille
 
-Les signatures JSON versionnées, la dernière session et les miniatures `.thumb` sont dans le sous-dossier `duplicates` des données utilisateur Electron de Massive. Un dossier à analyser qui contient ce cache est refusé. Aucun fichier de cache n’est écrit dans les dossiers vidéo.
+Le cache persistant est dans `duplicates`, sous les données utilisateur Electron : normalement `~/Library/Application Support/Massive/duplicates` sur macOS. Le dossier exact des données dépend du lancement et du nom d’application Electron. Les miniatures JPEG utilisent l’extension `.thumb`. Aucun cache n’est écrit dans les dossiers vidéo.
 
-Les clés de validité comprennent le volume, l’inode, la taille, la date de modification et la date de changement. Les métadonnées sont aussi partagées en mémoire avec l’import et le CSV. Toute différence invalide l’entrée. Un remplacement qui conserve artificiellement toutes ces valeurs ne peut pas être détecté par cette vérification ; aucun hash intégral systématique n’est calculé.
+La validité est vérifiée par volume, inode, taille, date de modification et date de changement. Le mode et les réglages d’extraction distinguent les caches ; changer les seuils de comparaison ne force pas de nouveau décodage. Les signatures 2.2.x sont incompatibles : elles sont recalculées une fois, sans purge générale des caches. Les métadonnées du CSV restent partagées en mémoire et sont réinspectées si le fichier change. Elles disparaissent en quittant l’application.
 
-Renommer : édition du titre puis Entrée ou sortie du champ. L’extension source est conservée, une collision ajoute `(2)`, `(3)`, etc. Le nom est publié exclusivement par lien physique, puis l’ancien nom retiré : pas d’écrasement. Si le volume refuse les liens physiques, l’opération échoue sans renommer. Le fichier garde son inode, ses dates de création/modification et ses attributs Finder. Les résultats et signatures sont mis à jour.
+Renommer directement le titre préserve l’extension. Les collisions ajoutent `(2)`, `(3)`, etc. Le renommage exclusif par lien physique préserve l’inode, les dates de création/modification et les attributs Finder ; si le volume refuse cette opération, elle échoue sans écrasement. Les résultats et caches sont actualisés.
 
-Corbeille : appel à `shell.trashItem` via la gestion native existante, aucune suppression définitive ni déplacement manuel vers un dossier Trash. Les résultats et entrées de cache du fichier sont retirés. Pas de confirmation supplémentaire, pas de choix automatique. Un fichier modifié depuis le scan est refusé par ces actions jusqu’à une nouvelle analyse.
-
-Les analyses abandonnées d’anciens fichiers peuvent laisser des miniatures ou signatures inutilisées. Il est possible de supprimer le sous-dossier `duplicates` lorsque Massive est fermé pour repartir de zéro ; cela n’affecte aucun média. Le cache de métadonnées CSV en mémoire disparaît à la fermeture de l’application.
+**Corbeille** utilise `shell.trashItem`, sans confirmation supplémentaire, sans suppression définitive et sans décision automatique. Un fichier modifié depuis l’analyse doit être réanalysé avant ces actions. Le bouton ↗ révèle le fichier dans le Finder (Explorateur sous Windows).
 
 ## Limites et validation
 
-Cette version utilise une comparaison perceptuelle classique, sans modèle distant et sans analyse audio. Elle peut manquer un extrait très bref entre deux échantillons, les images presque uniformes, des changements de vitesse, rotations, montages réordonnés, surimpressions importantes ou recadrages non centrés. Les changements de ratio par étirement ou bandes sont mieux tolérés qu’un portrait obtenu en recadrant fortement un paysage. Les grilles et hashes de luminance ne distinguent pas toujours des contenus de couleurs différentes mais de structure identique.
+Les captures ciblées peuvent manquer un extrait situé entre leurs repères ; utilisez les scènes ou l’approfondi. Les changements de vitesse, rotations non déclarées, gros recadrages, incrustations, montages réordonnés et motifs répétitifs restent difficiles. Des couleurs différentes avec une structure identique peuvent se ressembler en niveaux de gris. L’index dense peut manquer certaines empreintes pourtant proches. Aucun modèle distant ni comparaison audio n’intervient.
 
-Les plages rapides sont approximatives et peuvent surestimer la couverture entre des images éloignées. Même les plages approfondies ne sont pas des points de montage exacts. Vérifiez les lecteurs et utilisez l’approfondi avant de jeter une variante utile. Des motifs répétitifs peuvent créer des liens erronés. L’index par octets peut manquer certaines signatures proches, notamment si les différences se répartissent sur tous les octets.
+Les paires sont comparées séquentiellement dans le Worker ; leur nombre croît quadratiquement. Les extractions sont parallèles, les signatures restent en mémoire. De grandes vidéothèques demandent du temps et de la RAM. Les points intermédiaires ne sont pas tous vérifiés, même en approfondi. Contrôlez les aperçus avant de jeter une version utile.
 
-Les comparaisons sont exécutées dans un Worker pour garder Electron réactif. Le décodage est parallèle ; la file de comparaisons est séquentielle dans ce Worker, et le nombre de paires croît quadratiquement avec le nombre de vidéos. Les signatures restent en mémoire pendant la recherche : les très grosses vidéothèques demandent du temps et de la RAM. Cette version n’est pas un moteur de recherche à l’échelle de millions de fichiers.
-
-`test/duplicates.test.cjs` produit de vraies vidéos de test avec FFmpeg et vérifie : copies, réencodage réduit, coupe de 15 s, extrait, étirement 4:3/16:9 et portrait, bandes noires, générique final seul, pourcentages, scan rapide, interruption/reprise, réutilisation du cache, collision de nom, dates préservées, corbeille injectée et invalidation du cache de métadonnées. Les tests UI simulent le pont Electron. La corbeille native et les attributs Finder doivent être vérifiés sur macOS ; aucune corbeille réelle n’est touchée par la suite automatique.
+Les tests génèrent de vraies vidéos FFmpeg : copies, réencodage, résolution différente, coupe de 15 s, extrait inclus, ratios 4:3/16:9, portrait, recadrage décentré, bandes noires et générique commun. Ils couvrent également les copies noires, les seuils prudents, le cache, l’annulation/reprise, le renommage et une corbeille simulée. L’interface est testée avec un pont Electron simulé. La compilation, la corbeille native et les attributs Finder nécessitent une vérification sur macOS.

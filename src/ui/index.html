@@ -14,7 +14,7 @@
     <header>
       <div class="brand">
         <span class="logo">M</span>
-        <div><strong>MASSIVE</strong><small>v2.2.0</small></div>
+        <div><strong>MASSIVE</strong><small>v2.3.0</small></div>
       </div>
       <div class="head-actions">
         <span id="count">Aucun fichier</span>
@@ -198,11 +198,10 @@
         </div>
         <section id="duplicates" hidden>
           <div class="settings">
-            <h3>DOSSIER À ANALYSER</h3>
-            <div class="dup-toolbar">
-              <button id="dup-folder">Choisir un dossier…</button
-              ><span id="dup-root">Sous-dossiers inclus</span>
-            </div>
+            <h3>Vidéos de la liste</h3>
+            <p id="dup-selection" class="hint">
+              Ajoutez des vidéos à gauche ou déposez-les sur l’icône du Dock.
+            </p>
             <div class="dup-toolbar">
               <button id="dup-quick" class="primary">
                 Scan rapide / reprendre</button
@@ -220,27 +219,82 @@
                     min="0.01"
                     max="1"
                     step="0.01"
-                    value="0.22"
+                    value="0.3"
                 /></label>
                 <label
-                  >Distance visuelle maximum (0–24)<input
+                  >Distance visuelle maximum (0–20)<input
                     id="dup-distance"
                     type="number"
                     min="0"
-                    max="24"
+                    max="20"
                     value="10"
                 /></label>
                 <label
-                  >Écart de luminance normalisée (0–0,6)<input
-                    id="dup-pixel"
+                  >Méthode du scan rapide<select id="dup-quickMethod">
+                    <option value="fast">
+                      Captures début / fin (outil fourni)
+                    </option>
+                    <option value="scenes">
+                      Scènes + repères toutes les 4 s
+                    </option>
+                  </select></label
+                >
+                <label
+                  >Captures ciblées par vidéo<input
+                    id="dup-fastSamples"
                     type="number"
-                    min="0.01"
-                    max="0.6"
-                    step="0.01"
-                    value="0.22"
+                    min="4"
+                    max="64"
+                    value="16"
                 /></label>
                 <label
-                  >Couverture minimum du plus court (%)<input
+                  >Distance max. scènes / approfondi<input
+                    id="dup-denseDistance"
+                    type="number"
+                    min="0"
+                    max="24"
+                    value="12"
+                /></label>
+                <label
+                  >Distance étendue (captures)<input
+                    id="dup-extendedDistance"
+                    type="number"
+                    min="0"
+                    max="24"
+                    value="16"
+                /></label>
+                <label
+                  >Distance moyenne max. étendue<input
+                    id="dup-extendedMaxMean"
+                    type="number"
+                    min="0"
+                    max="24"
+                    value="13"
+                /></label>
+                <label
+                  >Correspondances minimum (captures)<input
+                    id="dup-minMatches"
+                    type="number"
+                    min="3"
+                    max="16"
+                    value="3"
+                /></label>
+                <label
+                  >Tolérance de décalage (s)<input
+                    id="dup-offsetTolerance"
+                    type="number"
+                    min="0.05"
+                    max="2"
+                    step="0.05"
+                    value="0.3"
+                /></label>
+                <label class="check"
+                  ><input id="dup-extendedEnabled" type="checkbox" checked />
+                  Autoriser les pistes temporelles prudentes</label
+                >
+
+                <label
+                  >Passages : couverture minimum du plus court (%)<input
                     id="dup-minPercent"
                     type="number"
                     min="0"
@@ -262,26 +316,28 @@
                     type="number"
                     min="1"
                     max="120"
-                    value="3"
+                    value="8"
                 /></label>
               </div>
               <p class="hint">
                 0 % désactive le filtre de couverture ou de fin. La couverture
                 est calculée séparément pour chaque vidéo ; le filtre utilise
-                celle du film le plus court. L’exclusion de fin s’applique
-                seulement si les correspondances sont toutes dans la zone finale
-                des deux vidéos. Les seuils s’appliquent au prochain scan, qui
-                réutilise les signatures en cache.
+                celle du film le plus court. Ces filtres concernent les simples
+                passages communs, pas les inclusions. Un passage situé
+                uniquement à la fin de l’une des vidéos est exclu. Les seuils
+                s’appliquent au prochain scan, qui réutilise les signatures en
+                cache.
               </p>
             </details>
             <p class="hint">
-              Rapide : changements de scène + secours dans les plans longs.
+              Rapide : captures début / fin, ou scènes selon le réglage.
               Approfondi : 1 image/s. Les plages sont estimées. Aucun fichier
               n’est supprimé automatiquement.
             </p>
           </div>
           <p id="dup-summary" aria-live="polite">
-            Choisissez un dossier pour rechercher ses doublons vidéo.
+            Ajoutez des vidéos dans la liste de gauche pour rechercher leurs
+            doublons.
           </p>
           <div id="dup-results"></div>
         </section>

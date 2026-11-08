@@ -105,7 +105,7 @@ function setBusy(b) {
   document.querySelectorAll("[data-action]").forEach((el) => (el.disabled = b));
   $("status").textContent = b ? "Traitement en cours" : "Prêt";
   document
-    .querySelectorAll("#duplicates button,#duplicates input")
+    .querySelectorAll("#duplicates button,#duplicates input,#duplicates select")
     .forEach((el) => (el.disabled = b));
   encodingState();
 }
@@ -120,6 +120,7 @@ function renderFiles() {
         )
         .join("")
     : '<div class="empty">Déposez des fichiers ici</div>';
+  window.syncDuplicateSelection?.();
 }
 async function addPaths(paths, recursive = false) {
   if (!paths.length) return;

@@ -208,6 +208,10 @@ app.whenReady().then(async () => {
       .mediaResponse(p, request)
       .catch(() => new Response("Media unavailable", { status: 404 }));
   });
+  const dialogPaths = new (require("./core/dialog-paths.cjs").DialogPaths)(
+    path.join(cacheDir, "dialog-paths.json"),
+    app.getPath("home"),
+  );
   ipcMain.handle("pick", async (_, type) => {
     const opts =
       type === "script"
@@ -220,7 +224,16 @@ app.whenReady().then(async () => {
           : type === "folders"
             ? { properties: ["openDirectory", "multiSelections"] }
             : { properties: ["openFile", "multiSelections"] };
+    opts.defaultPath = await dialogPaths.initial();
     const r = await dialog.showOpenDialog(win, opts);
+    try {
+      await dialogPaths.remember(r, type === "folders" || type === "output");
+    } catch (error) {
+      emit({
+        type: "log",
+        message: "Impossible de mémoriser le dossier : " + error.message,
+      });
+    }
     return r.canceled ? [] : r.filePaths;
   });
   // Export documentaire : aucun passage par le moteur ni par la corbeille.
@@ -325,14 +338,21 @@ app.whenReady().then(async () => {
     for (const f of duplicateSession?.files || []) items.set(f.path, f);
     return publicSession(duplicateSession);
   });
-  ipcMain.handle("duplicates-start", async (_, root, options) => {
+  ipcMain.handle("duplicates-start", async (_, inputPaths, options) => {
     if (busy || scanBusy) throw Error("Une tâche est déjà en cours");
-    if (!(await fs.stat(root)).isDirectory())
-      throw Error("Choisissez un dossier");
+    const paths = [
+      ...new Set(
+        selected(inputPaths)
+          .filter((f) => f.kind === "video")
+          .map((f) => f.path),
+      ),
+    ];
+    if (paths.length < 2)
+      throw Error("Ajoutez au moins deux vidéos dans la liste de gauche");
     busy = true;
     controller = new AbortController();
     duplicateSession = {
-      root,
+      paths,
       options,
       files: [],
       pairs: [],
@@ -343,7 +363,7 @@ app.whenReady().then(async () => {
     try {
       worker = new Worker(path.join(__dirname, "core/duplicates/worker.cjs"), {
         workerData: {
-          root,
+          paths,
           cacheDir: duplicateCache,
           options,
           knownMetadata: [...mediaCache.entries],

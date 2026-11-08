@@ -13,7 +13,8 @@ if ! /usr/bin/xcrun --find swiftc >/dev/null 2>&1; then
   echo "Installez les outils Apple avec : xcode-select --install"
   echo "Puis relancez ce fichier."; exit 1
 fi
-npm ci --no-audit --no-fund
+echo "Réutilisation des dépendances et des caches existants…"
+npm install --prefer-offline --no-audit --no-fund
 npm run dist:mac
 echo
 echo "L’application Massive.app est prête dans le dossier dist."

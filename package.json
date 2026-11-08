@@ -1,7 +1,7 @@
 {
   "name": "massive-media",
   "productName": "Massive",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Traitements de médias par lots pour macOS et Windows",
   "author": "Guillaume",
   "license": "UNLICENSED",
@@ -16,7 +16,7 @@
   "scripts": {
     "start": "electron .",
     "setup:mac": "node scripts/build-native.cjs",
-    "dist:mac": "npm run setup:mac && electron-builder --mac dir",
+    "dist:mac": "npm run setup:mac && node scripts/package-mac.cjs",
     "test": "node --test test/*.test.cjs",
     "test:mac": "node --test test/mac.test.cjs",
     "dist:win": "electron-builder --win dir"

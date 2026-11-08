@@ -396,7 +396,8 @@ const { pathToFileURL } = require("node:url");
   if (!(await page.textContent("#progress-label")).includes("Écriture du CSV"))
     throw Error("CSV write phase missing");
   await page.evaluate(() => {
-    window.massive.duplicatesStart = async (root, options) => {
+    window.massive.duplicatesStart = async (paths, options) => {
+      window.duplicatePaths = paths;
       window.duplicateOptions = options;
     };
     window.massive.duplicatesAction = async (file, op, title) => {
@@ -423,15 +424,64 @@ const { pathToFileURL } = require("node:url");
   await page.click('[data-action="duplicates"]');
   if (await page.locator(".viewer").isVisible())
     throw Error("Generic preview visible in duplicate mode");
-  await page.click("#dup-folder");
+  if (await page.locator("#dup-folder").count())
+    throw Error("Duplicate folder picker still present");
+  await page.evaluate(async () => {
+    window.massive.scan = async () => [
+      {
+        path: "/media/small.mp4",
+        name: "small.mp4",
+        kind: "video",
+        size: 100,
+        duration: 40,
+      },
+      {
+        path: "/other/best.mp4",
+        name: "best.mp4",
+        kind: "video",
+        size: 200,
+        duration: 40,
+      },
+      {
+        path: "/media/audio.wav",
+        name: "audio.wav",
+        kind: "audio",
+        size: 10,
+        duration: 40,
+      },
+    ];
+    window.massive.incoming = async () => [
+      "/media/small.mp4",
+      "/other/best.mp4",
+      "/media/audio.wav",
+    ];
+    window.sendEvent({ type: "incoming" });
+  });
+  await page.waitForFunction(
+    () => document.querySelectorAll(".file-row").length === 4,
+  );
+
   await page.click("#dup-quick");
   if ((await page.evaluate(() => window.duplicateOptions)).concurrency !== 4)
     throw Error("Duplicate concurrency not transmitted");
+  const detection = await page.evaluate(() => window.duplicateOptions);
+  if (detection.quickMethod !== "fast" || detection.fastSamples !== 16 ||
+      detection.denseDistance !== 12 || detection.offsetTolerance !== 0.3 ||
+      detection.extendedEnabled !== true || detection.minSeconds !== 8)
+    throw Error("Reference detection defaults must reach the worker");
+  const submittedDuplicates = await page.evaluate(() => window.duplicatePaths);
+  if (
+    submittedDuplicates.length !== 3 ||
+    submittedDuplicates.includes("/media/audio.wav") ||
+    !submittedDuplicates.includes("/other/best.mp4")
+  )
+    throw Error("Duplicate selection differs from loaded videos");
   await page.evaluate(() => {
     const files = [
       {
         path: "/media/small.mp4",
         name: "small.mp4",
+        kind: "video",
         size: 100,
         duration: 40,
         width: 320,
@@ -441,8 +491,9 @@ const { pathToFileURL } = require("node:url");
         url: "",
       },
       {
-        path: "/media/best.mp4",
+        path: "/other/best.mp4",
         name: "best.mp4",
+        kind: "video",
         size: 200,
         duration: 40,
         width: 640,
