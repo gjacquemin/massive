@@ -1,7 +1,8 @@
 .DS_Store
+native/massive-mac
+ressources/Massive.iconset
 dist
 node_modules
 test
 *.test.cjs
 !package.json
-native/massive-mac
