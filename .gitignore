@@ -4,3 +4,4 @@ node_modules
 test
 *.test.cjs
 !package.json
+native/massive-mac

@@ -302,6 +302,9 @@ function renderSettings() {
     viewer.after($("process-settings"));
     $("process-settings").after($("settings"));
   }
+  // Le réglage de coupe précède l’encodage dans l’onglet Raccourcir.
+  if ($("action").value === "trim") $("settings").before($("editor"));
+  else $("settings").after($("editor"));
   $("process-settings").replaceChildren();
   const a = $("action").value;
   settingsAction = a;
