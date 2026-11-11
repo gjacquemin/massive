@@ -465,9 +465,14 @@ const { pathToFileURL } = require("node:url");
   if ((await page.evaluate(() => window.duplicateOptions)).concurrency !== 4)
     throw Error("Duplicate concurrency not transmitted");
   const detection = await page.evaluate(() => window.duplicateOptions);
-  if (detection.quickMethod !== "fast" || detection.fastSamples !== 16 ||
-      detection.denseDistance !== 12 || detection.offsetTolerance !== 0.3 ||
-      detection.extendedEnabled !== true || detection.minSeconds !== 8)
+  if (
+    detection.quickMethod !== "fast" ||
+    detection.fastSamples !== 16 ||
+    detection.denseDistance !== 12 ||
+    detection.offsetTolerance !== 0.3 ||
+    detection.extendedEnabled !== true ||
+    detection.minSeconds !== 8
+  )
     throw Error("Reference detection defaults must reach the worker");
   const submittedDuplicates = await page.evaluate(() => window.duplicatePaths);
   if (
@@ -534,6 +539,76 @@ const { pathToFileURL } = require("node:url");
     await page.screenshot({ path: process.env.MASSIVE_TEST_SCREENSHOT });
   if ((await page.locator(".dup-title").first().inputValue()) !== "best.mp4")
     throw Error("Best duplicate must be first");
+  const styles = await page.locator(".dup-card").evaluateAll((cards) =>
+    cards.map((c) => ({
+      duration: getComputedStyle(c.querySelector('[data-field="duration"]'))
+        .opacity,
+      resolution: getComputedStyle(c.querySelector('[data-field="resolution"]'))
+        .opacity,
+      size: getComputedStyle(c.querySelector('[data-field="size"]')).opacity,
+      important: c
+        .querySelector('[data-command="trash"]')
+        .classList.contains("primary"),
+    })),
+  );
+  if (
+    styles[0].duration !== "1" ||
+    styles[1].duration !== "0.3" ||
+    styles[1].resolution !== "1" ||
+    styles[1].size !== "1" ||
+    styles[0].important ||
+    !styles[1].important
+  )
+    throw Error("Duplicate comparison highlighting incorrect");
+  // Simuler les événements médias asynchrones pour vérifier les deux sens et les offsets.
+  await page.evaluate(() => {
+    window.duplicateFixture.pairs[0].ranges = [{ a: [5, 25], b: [20, 40] }];
+    for (const video of document.querySelectorAll(".dup-card video")) {
+      let paused = true,
+        time = 0;
+      Object.defineProperties(video, {
+        readyState: { get: () => 1 },
+        paused: { get: () => paused },
+        currentTime: {
+          get: () => time,
+          set: (v) => {
+            time = v;
+          },
+        },
+      });
+      video.play = async () => {
+        if (paused) {
+          paused = false;
+          setTimeout(() => video.dispatchEvent(new Event("play")), 0);
+        }
+      };
+      video.pause = () => {
+        if (!paused) {
+          paused = true;
+          setTimeout(() => video.dispatchEvent(new Event("pause")), 0);
+        }
+      };
+    }
+    document.querySelectorAll(".dup-card video")[0].play();
+  });
+  await page.waitForFunction(() => {
+    const v = [...document.querySelectorAll(".dup-card video")];
+    return (
+      v.every((x) => !x.paused) &&
+      v[0].currentTime === 20 &&
+      v[1].currentTime === 5
+    );
+  });
+  await page.evaluate(() => document.querySelector(".dup-card video").pause());
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll(".dup-card video")].every((v) => v.paused),
+  );
+  await page.evaluate(() =>
+    document.querySelectorAll(".dup-card video")[1].play(),
+  );
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll(".dup-card video")].every((v) => !v.paused),
+  );
   await page.locator(".dup-title").first().fill("Modifié");
   await page.locator(".dup-title").first().press("Enter");
   await page.waitForFunction(() => window.duplicateAction?.op === "rename");
@@ -543,9 +618,195 @@ const { pathToFileURL } = require("node:url");
   await page.locator('[data-command="trash"]').first().click();
   await page.waitForFunction(() => window.duplicateAction?.op === "trash");
   await page.waitForFunction(() => !document.querySelector(".dup-card"));
+  await page.evaluate(() => {
+    const files = ["a", "b", "c", "d"].map((n, i) => ({
+      path: "/" + n + ".mp4",
+      name: n + ".mp4",
+      kind: "video",
+      size: 400 - i,
+      duration: 40,
+      width: 320,
+      height: 240,
+      bitRate: 1000,
+      mtime: 1,
+      url: "",
+    }));
+    const pairs = [
+      [0, 1],
+      [1, 2],
+      [1, 3],
+    ].map(([a, b]) => ({
+      a: files[a].path,
+      b: files[b].path,
+      score: 90,
+      classification: "Segments communs",
+      coverageA: 80,
+      coverageB: 80,
+      common: 32,
+      ranges: [],
+    }));
+    state.files = files.map((f) => ({ ...f }));
+    window.queueFixture = { files, pairs, errors: [], status: "done" };
+    window.trashCalls = [];
+    window.massive.duplicatesAction = (file) =>
+      new Promise((resolve, reject) => {
+        window.trashCalls.push(file);
+        window.finishTrash = (fail) => {
+          if (fail) return reject(Error("Corbeille indisponible"));
+          window.queueFixture.files = window.queueFixture.files
+            .filter((f) => f.path !== file)
+            .map((f) => ({ ...f, reviewGroup: "family" }));
+          window.queueFixture.pairs = window.queueFixture.pairs.filter(
+            (p) => p.a !== file && p.b !== file,
+          );
+          resolve(structuredClone(window.queueFixture));
+        };
+      });
+    window.sendEvent({
+      type: "duplicate-done",
+      session: structuredClone(window.queueFixture),
+    });
+  });
+  await page.locator('[data-file="/b.mp4"] [data-command="trash"]').click();
+  if ((await page.locator(".dup-card").count()) !== 3)
+    throw Error("Bridge deletion must immediately preserve remaining group");
+  if (
+    await page
+      .locator('[data-file="/c.mp4"] [data-command="trash"]')
+      .isDisabled()
+  )
+    throw Error("Trash must not block review");
+  await page.locator('[data-file="/c.mp4"] [data-command="trash"]').click();
+  if ((await page.locator(".dup-card").count()) !== 2)
+    throw Error("Second queued deletion must be immediate");
+  if ((await page.evaluate(() => window.trashCalls.length)) !== 1)
+    throw Error("Native operations must be serialized");
+  await page.evaluate(() => window.finishTrash(false));
+  await page.waitForFunction(() => window.trashCalls.length === 2);
+  if ((await page.locator(".dup-card").count()) !== 2)
+    throw Error("Pending card resurrected by prior response");
+  await page.evaluate(() => window.finishTrash(true));
+  await page.waitForFunction(
+    () => document.querySelectorAll(".dup-card").length === 3,
+  );
+  if (!(await page.locator(".dup-group").textContent()).includes("À revoir"))
+    throw Error("Indirect group must remain explicit");
   await page.click('[data-action="trim"]');
   if (!(await page.locator(".viewer").isVisible()))
     throw Error("Preview not restored");
+  if ((await page.locator("#opt-framerate").inputValue()) !== "default")
+    throw Error("Framerate default missing");
+  await page.locator("#opt-framerate").selectOption("30");
+  if (
+    (await page.locator("#opt-fast").isChecked()) ||
+    !(await page.locator("#opt-fast").isDisabled())
+  )
+    throw Error("30 fps requires encoding");
+  if ((await page.evaluate(() => options().framerate)) !== "30")
+    throw Error("Framerate not transmitted");
+  await page.locator("#opt-framerate").selectOption("default");
+  if (await page.locator("#opt-fast").isDisabled())
+    throw Error("Fast mode remains locked");
+  for (const action of ["audio", "image"]) {
+    await page.click(`[data-action="${action}"]`);
+    const order = await page.evaluate(() => {
+      const a = document.getElementById("settings"),
+        b = document.getElementById("process-settings");
+      return !!(
+        a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING
+      );
+    });
+    if (!order)
+      throw Error("Encoding must precede process block for " + action);
+  }
+  await page.locator("#opt-imageSize").selectOption("width");
+  if (
+    !(await page.locator("#opt-imageWidth").isVisible()) ||
+    (await page.locator("#opt-imageHeight").isVisible())
+  )
+    throw Error("Width mode fields");
+  await page.locator("#opt-imageSize").selectOption("height");
+  if (
+    (await page.locator("#opt-imageWidth").isVisible()) ||
+    !(await page.locator("#opt-imageHeight").isVisible())
+  )
+    throw Error("Height mode fields");
+  await page.locator("#opt-imageSize").selectOption("contain");
+  if (
+    !(await page.locator("#opt-imageWidth").isVisible()) ||
+    !(await page.locator("#opt-imageHeight").isVisible())
+  )
+    throw Error("Contain mode fields");
+  await page.evaluate(() => {
+    window.scannedPaths = [];
+    window.massive.scan = async (paths, recursive) => {
+      window.scannedPaths.push({ paths, recursive });
+      return [];
+    };
+    window.massive.finderSelection = async () => ["/finder-selected"];
+    state.current = null;
+    state.files = [];
+  });
+  if (process.env.MASSIVE_TEST_PLATFORM !== "win32") {
+    await page.click("#finder-selection");
+    await page.waitForFunction(() => window.scannedPaths.length === 1);
+  } else if (await page.locator("#finder-selection").isVisible())
+    throw Error("Finder button on Windows");
+  await page.evaluate(async () => {
+    await window.sendDrop({ paths: ["/dropped-folder"] });
+  });
+  await page.evaluate(() => {
+    window.massive.incoming = async () => ["/dock-folder"];
+    window.sendEvent({ type: "incoming" });
+  });
+  await page.waitForFunction(() =>
+    window.scannedPaths.some((s) => s.paths.includes("/dock-folder")),
+  );
+  if (
+    !(await page.evaluate(() => window.scannedPaths.every((s) => s.recursive)))
+  )
+    throw Error("Dropped directories must recurse");
+  await page.click('[data-action="duplicates"]');
+  await page.evaluate(() => {
+    const files = [1, 2].map((i) => ({
+      path: `/image${i}.png`,
+      name: `image${i}.png`,
+      kind: "image",
+      format: "png",
+      size: 100 + i,
+      width: 400,
+      height: 300,
+      url: "",
+      thumbUrl: "",
+    }));
+    state.files = files;
+    window.sendEvent({
+      type: "duplicate-done",
+      session: {
+        files,
+        pairs: [
+          {
+            a: files[0].path,
+            b: files[1].path,
+            image: true,
+            mode: "image",
+            score: 99,
+            classification: "Images similaires",
+            ranges: [],
+          },
+        ],
+        errors: [],
+        status: "done",
+      },
+    });
+  });
+  if (
+    (await page.locator(".dup-image").count()) !== 2 ||
+    (await page.locator(".dup-card video").count())
+  )
+    throw Error("Image review rendering");
+  if ((await page.locator("#dup-results").textContent()).includes("NaN"))
+    throw Error("Video time on image result");
   if (errors.length) throw Error(errors.join("\n"));
   console.log(
     "UI: files, ordering, trim, chapters, segment editing, batch recipe and rename preview OK",

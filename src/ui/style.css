@@ -1044,3 +1044,18 @@ input[type="number"]::-webkit-inner-spin-button {
 #duplicates summary {
   cursor: pointer;
 }
+
+/* Les différences restent lisibles à pleine opacité dans les cartes de droite. */
+.dup-identical {
+  opacity: 0.3;
+}
+.dup-title.dup-identical:focus {
+  opacity: 1;
+}
+
+.dup-image {
+  width: 100%;
+  height: 180px;
+  object-fit: contain;
+  background: #080b10;
+}

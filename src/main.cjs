@@ -212,6 +212,9 @@ app.whenReady().then(async () => {
     path.join(cacheDir, "dialog-paths.json"),
     app.getPath("home"),
   );
+  ipcMain.handle("finder-selection", () =>
+    require("./core/finder.cjs").finderSelection(),
+  );
   ipcMain.handle("pick", async (_, type) => {
     const opts =
       type === "script"
@@ -334,6 +337,7 @@ app.whenReady().then(async () => {
     if (busy || scanBusy) throw Error("Une tâche est déjà en cours");
     duplicateSession = await require("./core/duplicates/search.cjs").restore(
       duplicateCache,
+      emit,
     );
     for (const f of duplicateSession?.files || []) items.set(f.path, f);
     return publicSession(duplicateSession);
@@ -343,12 +347,14 @@ app.whenReady().then(async () => {
     const paths = [
       ...new Set(
         selected(inputPaths)
-          .filter((f) => f.kind === "video")
+          .filter((f) => ["video", "image"].includes(f.kind))
           .map((f) => f.path),
       ),
     ];
     if (paths.length < 2)
-      throw Error("Ajoutez au moins deux vidéos dans la liste de gauche");
+      throw Error(
+        "Ajoutez au moins deux vidéos ou images dans la liste de gauche",
+      );
     busy = true;
     controller = new AbortController();
     duplicateSession = {

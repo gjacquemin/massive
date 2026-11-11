@@ -329,3 +329,27 @@ Reprise des empreintes et de l’alignement temporel de `duplicate.zip` : captur
 Les fenêtres d’ajout et de sélection de dossier retrouvent le dernier dossier choisi, même après redémarrage. Si ce dossier a disparu, elles utilisent son premier parent accessible.
 
 L’installateur conserve les caches npm/Electron et les dépendances existantes. Il installe avec `--prefer-offline`, vérifie Electron puis utilise sa distribution locale pour empaqueter l’application ; pas de téléchargement supplémentaire du même Electron par electron-builder. Une dépendance absente peut toujours nécessiter Internet.
+
+## Version 2.3.1 — revue des doublons
+
+Dans chaque groupe, les valeurs identiques à la première carte sont à 30 % d’opacité sur les cartes suivantes : nom, durée, résolution, taille et débit. La comparaison utilise les valeurs brutes pour ne pas masquer les différences dues aux arrondis. Le titre retrouve sa pleine opacité pendant l’édition. Les boutons Corbeille des cartes de droite utilisent la couleur jaune des boutons importants.
+
+La lecture depuis l’une des cartes lance les deux vidéos du lien le mieux noté à leurs débuts de plage commune respectifs. Une pause arrête les deux. Chaque nouveau Play repart de la zone commune. Dans un groupe de plus de deux fichiers, seule cette paire directement liée est synchronisée, pour éviter de supposer un passage commun à tous les membres. Les lecteurs peuvent avoir un léger décalage de démarrage lié au chargement ; il ne s’agit pas d’une synchronisation à l’image près.
+
+Les vignettes de revue sont désormais en couleur et au ratio de la vidéo. Les anciennes vignettes sont remplacées lors de la reprise ou d’un scan, sans recalculer les signatures visuelles.
+
+## Version 2.3.2 — corbeille immédiate dans la revue
+
+Un clic Corbeille retire immédiatement la carte, sans état d’attente global. Les demandes successives sont traitées dans l’ordre par la corbeille native ; un échec réaffiche la carte et écrit l’erreur dans le journal. Le groupe reste affiché tant que deux membres subsistent, même après retrait d’un membre qui reliait indirectement les autres. Sans comparaison directe restante, le groupe porte « À revoir — lien indirect », sans score inventé. Les familles sont conservées dans la session.
+
+Le menu « Fréquence d’images » propose « Par défaut » (aucun nouvel argument de cadence) et « Forcer à 30 ips » (`-r 30` en sortie). Forcer la cadence nécessite un réencodage : les modes coupe rapide et remux sont désactivés, et l’harmonisation est activée pour la concaténation. Le réglage reste indépendant des paramètres de qualité par défaut de FFmpeg. L’harmonisation de concaténation préexistante conserve son comportement à 30 ips.
+
+## Version 2.4.0 — images, Finder et dépôts récursifs
+
+- Image : dimensions originales, largeur précise, hauteur précise, ou boîte maximale largeur × hauteur. Le ratio est conservé après orientation EXIF. Les dimensions précises peuvent agrandir ; la boîte maximale réduit uniquement, sans recadrage.
+- Doublons : les images fixes de la liste sont désormais analysées, y compris dans les lots mixtes. Les images sont comparées entre elles, les vidéos entre elles. Formats et résolutions différents peuvent être rapprochés. Voir DOUBLONS.md pour les limites et les seuils.
+- Audio et Image : Encodage et conteneur précède respectivement Piste audio et Fond de l’image ; l’aperçu reste avant les réglages.
+- « Obtenir les éléments du Finder » importe la sélection courante du Finder (macOS). La première utilisation peut demander une autorisation d’Automatisation ; en cas de refus, rétablissez l’accès à Finder dans Réglages Système > Confidentialité et sécurité > Automatisation. Aucun accès Finder n’est demandé avant le clic. Une sélection vide est signalée dans le journal.
+- Tout dossier déposé dans l’interface ou sur le Dock inclut ses sous-dossiers. Le bouton + Dossiers conserve l’ajout non récursif ; + Dossiers & sous-dossiers reste explicite. La sélection Finder de dossiers est récursive.
+
+Les tests couvrent le redimensionnement réel, l’orientation EXIF, les copies PNG/JPEG redimensionnées, les images différentes, le cache et l’interface simulée macOS/Windows. L’accès réel au Finder, la corbeille native et la compilation macOS ne peuvent pas être validés depuis Linux. Les caches existants et l’icône SVG sont conservés.

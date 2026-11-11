@@ -1,8 +1,8 @@
-# Recherche de doublons — Massive 2.3.0
+# Recherche de doublons — Massive 2.4.0
 
 ## Utilisation et intégration
 
-Ajoutez les vidéos à gauche, par les boutons, le dépôt dans la fenêtre ou le Dock. Le module **Doublons** utilise uniquement cette liste : aucun dossier supplémentaire n’est demandé. Pour parcourir les sous-dossiers, utilisez le bouton commun **+ Dossiers & sous-dossiers**. Audio et images sont ignorés.
+Ajoutez les vidéos et images à gauche, par les boutons, le dépôt dans la fenêtre ou le Dock. Le module **Doublons** utilise uniquement cette liste : aucun dossier supplémentaire n’est demandé. Pour parcourir les sous-dossiers, utilisez le bouton commun **+ Dossiers & sous-dossiers**. Les fichiers audio sont ignorés. Les images et les vidéos sont comparées séparément.
 
 Lancez **Scan rapide / reprendre**. Les groupes apparaissent progressivement, classés par leur meilleur score. L’analyse approfondie reste manuelle et analyse toute la liste à 1 image/s. Elle remplace les résultats rapides. Le journal, FFmpeg/FFprobe, le cache des métadonnées, les aperçus et la gestion des tâches sont ceux de Massive. Les comparaisons s’exécutent dans un Worker ; les extractions sont parallèles (4 par défaut). Annuler interrompt les tâches ; relancer réutilise les analyses terminées. Une extraction partielle est recommencée.
 
@@ -76,3 +76,23 @@ Les captures ciblées peuvent manquer un extrait situé entre leurs repères ; u
 Les paires sont comparées séquentiellement dans le Worker ; leur nombre croît quadratiquement. Les extractions sont parallèles, les signatures restent en mémoire. De grandes vidéothèques demandent du temps et de la RAM. Les points intermédiaires ne sont pas tous vérifiés, même en approfondi. Contrôlez les aperçus avant de jeter une version utile.
 
 Les tests génèrent de vraies vidéos FFmpeg : copies, réencodage, résolution différente, coupe de 15 s, extrait inclus, ratios 4:3/16:9, portrait, recadrage décentré, bandes noires et générique commun. Ils couvrent également les copies noires, les seuils prudents, le cache, l’annulation/reprise, le renommage et une corbeille simulée. L’interface est testée avec un pont Electron simulé. La compilation, la corbeille native et les attributs Finder nécessitent une vérification sur macOS.
+
+## Revue des résultats (2.3.1)
+
+Les informations égales à celles de la carte de gauche passent à 30 % d’opacité sur les autres cartes. Les différences restent à pleine opacité. Les boutons Corbeille de droite sont jaunes. Les vignettes sont des images couleur séparées des empreintes techniques ; elles sont migrées sans recalcul des signatures.
+
+Play sur l’une des deux vidéos lance la paire au début de sa plage commune, à ses deux timecodes respectifs. Pause arrête les deux ; un nouveau Play repart de la plage commune. Pour un groupe plus grand, la paire directement liée au meilleur score est choisie. Les chargements indépendants des lecteurs peuvent provoquer un léger décalage : la lecture n’est pas garantie à l’image près.
+
+## Corbeille réactive (2.3.2)
+
+La carte choisie disparaît immédiatement, tandis que le déplacement natif se termine en arrière-plan. Plusieurs clics sont possibles : les déplacements sont traités dans l’ordre. En cas d’échec, seule la carte concernée réapparaît et l’erreur est inscrite au journal. Le groupe d’origine reste visible tant qu’au moins deux membres subsistent, même si le membre retiré constituait leur lien indirect. Dans ce cas, aucun score ni correspondance directe n’est inventé. Les groupes sont conservés dans la session enregistrée.
+
+## Doublons image (2.4.0)
+
+Le scan analyse les images fixes de la liste. Les orientations EXIF sont appliquées, les couleurs normalisées en sRGB et la transparence composée sur fond blanc pour la comparaison. Les miniatures couleur restent en `.thumb`. La revue conserve les fonctions de renommage, Finder, opacité comparative et corbeille immédiate.
+
+Les copies binaires sont vérifiées par SHA-256. Les autres images sont comparées à partir d’un pHash de l’image entière en luminance (96 × 96), doublé d’une comparaison couleur RGB réduite à 32 × 32. Distance maximale par défaut : 10 bits ; écart couleur moyen absolu maximal : 0,12 sur l’échelle 0–1. Les deux seuils sont réglables. Le ratio doit rester proche (écart logarithmique ≤ 0,05, soit environ 5 %). Le score heuristique vaut `100 × (1 − distance/126 − écart_couleur/2)`, arrondi et plafonné à 99 ; l’identité binaire vaut 100.
+
+Cela cible les mêmes images réenregistrées, compressées ou redimensionnées, sans garantir les recadrages, miroirs ou retouches fortes. Les surfaces uniformes insuffisamment informatives ne sont pas rapprochées visuellement ; une copie binaire peut l’être. Deux images qui diffèrent seulement dans leur transparence peuvent sembler identiques sur fond blanc : vérifier avant de jeter. Les images animées et multipages sont signalées comme non prises en charge, sans comparer silencieusement leur première page.
+
+Les réglages temporels et de générique ne concernent que les vidéos. Pour les images, Scan rapide et Analyse approfondie utilisent la même comparaison fixe, sans plages temporelles. Le cache est invalidé si l’identité disque change ; changer les seuils réutilise les signatures.

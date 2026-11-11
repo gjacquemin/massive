@@ -14,6 +14,22 @@ async function mutate(
   if (!entry) throw Error("Vidéo absente des résultats");
   if (identity(await fs.stat(file)) !== entry.cacheKey)
     throw Error("Le fichier a changé. Relancez le scan avant de le modifier.");
+  // Conserver la famille de revue même si le fichier supprimé reliait deux sous-groupes.
+  const parent = new Map(session.files.map((f) => [f.path, f.path]));
+  const root = (p) => {
+    while (parent.get(p) !== p) p = parent.get(p);
+    return p;
+  };
+  const prior = new Map();
+  for (const f of session.files)
+    if (f.reviewGroup) {
+      if (prior.has(f.reviewGroup))
+        parent.set(root(f.path), root(prior.get(f.reviewGroup)));
+      else prior.set(f.reviewGroup, f.path);
+    }
+  for (const p of session.pairs)
+    if (parent.has(p.a) && parent.has(p.b)) parent.set(root(p.a), root(p.b));
+  for (const f of session.files) f.reviewGroup = root(f.path);
   let target = null;
   if (operation === "trash") await metadata.trash(file);
   else if (operation === "rename") {

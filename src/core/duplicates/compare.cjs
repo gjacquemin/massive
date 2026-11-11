@@ -18,6 +18,8 @@ function settings(o = {}) {
     extendedMaxMean: n("extendedMaxMean", 13, 0, 24),
     minMatches: Math.round(n("minMatches", 3, 3, 16)),
     offsetTolerance: n("offsetTolerance", 0.3, 0.05, 2),
+    imageDistance: n("imageDistance", 10, 0, 24),
+    imageColor: n("imageColor", 0.12, 0, 1),
     minPercent: n("minPercent", 0, 0, 100),
     endPercent: n("endPercent", 10, 0, 50),
     minSeconds: n("minSeconds", 8, 1, 120),
@@ -26,6 +28,9 @@ function settings(o = {}) {
 }
 async function compare(a, b, options = {}, signal) {
   const o = settings(options);
+  if (a.info.kind !== b.info.kind) return null;
+  if (a.info.kind === "image")
+    return require("./image.cjs").compareImages(a, b, o);
   const r = await referenceCompare(
     { file: a.info, frames: a.frames },
     { file: b.info, frames: b.frames },

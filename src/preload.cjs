@@ -50,6 +50,7 @@ window.addEventListener(
 );
 contextBridge.exposeInMainWorld("massive", {
   pick: call("pick"),
+  finderSelection: call("finder-selection"),
   scan: call("scan"),
   incoming: call("incoming"),
   status: call("status"),

@@ -66,12 +66,14 @@ async function exactPair(a, b, { signal, save, emit }) {
     (await digest(b, true, signal, save))
   )
     return null;
-  const common = Math.min(a.info.duration, b.info.duration);
+  const image = a.info.kind === "image";
+  const common = image ? 0 : Math.min(a.info.duration, b.info.duration);
   return {
     a: a.info.path,
     b: b.info.path,
     score: 100,
     confidence: 100,
+    image,
     common,
     coverageA: 100,
     coverageB: 100,
@@ -79,7 +81,7 @@ async function exactPair(a, b, { signal, save, emit }) {
     matches: 0,
     classification: "Copie identique (SHA-256)",
     mode: "exact",
-    ranges: [{ a: [0, common], b: [0, common] }],
+    ranges: image ? [] : [{ a: [0, common], b: [0, common] }],
   };
 }
 module.exports = { exactPair };

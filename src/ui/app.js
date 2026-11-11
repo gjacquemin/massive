@@ -73,6 +73,13 @@ function guard(fn) {
   };
 }
 function encodingState() {
+  const forcedRate = $("opt-framerate")?.value === "30";
+  for (const key of ["fast", "remux", "normalize"]) {
+    const control = $("opt-" + key);
+    if (!control) continue;
+    if (forcedRate) control.checked = key === "normalize";
+    control.disabled = state.busy || forcedRate;
+  }
   const defaults = $("opt-ffmpegDefaults")?.checked;
   for (const name of ["crf", "videoMbps", "bitrate"])
     if ($("opt-" + name)) $("opt-" + name).disabled = state.busy || defaults;
@@ -90,6 +97,7 @@ function setBusy(b) {
     "clear",
     "action",
     "add-tree",
+    "finder-selection",
     "output",
     "reset-output",
   ])
@@ -108,6 +116,21 @@ function setBusy(b) {
     .querySelectorAll("#duplicates button,#duplicates input,#duplicates select")
     .forEach((el) => (el.disabled = b));
   encodingState();
+  if ($("opt-imageSize")) {
+    const updateSize = () => {
+      const mode = $("opt-imageSize").value;
+      $("opt-imageWidth").closest("label").hidden = ![
+        "width",
+        "contain",
+      ].includes(mode);
+      $("opt-imageHeight").closest("label").hidden = ![
+        "height",
+        "contain",
+      ].includes(mode);
+    };
+    $("opt-imageSize").onchange = updateSize;
+    updateSize();
+  }
 }
 function renderFiles() {
   $("count").textContent =
@@ -271,6 +294,14 @@ function saveSettings() {
 // Construit les réglages du traitement, puis sépare encodage et paramètres spécifiques.
 function renderSettings() {
   saveSettings();
+  const viewer = document.querySelector(".viewer");
+  if (["audio", "image"].includes($("action").value)) {
+    viewer.after($("settings"));
+    $("settings").after($("process-settings"));
+  } else {
+    viewer.after($("process-settings"));
+    $("process-settings").after($("settings"));
+  }
   $("process-settings").replaceChildren();
   const a = $("action").value;
   settingsAction = a;
@@ -308,6 +339,10 @@ function renderSettings() {
     selectField("codec", "Codec", [
       ["h264", "H.264 · compatibilité"],
       ["h265", "H.265 · compression"],
+    ]) +
+    selectField("framerate", "Fréquence d’images", [
+      ["default", "Par défaut"],
+      ["30", "Forcer à 30 ips"],
     ]) +
     `<label title="CRF faible = meilleure qualité / fichier plus gros. Sans réencodage, les flux doivent être compatibles MP4.">Qualité CRF <output id="crf-value">22</output><input id="opt-crf" type="range" min="0" max="51" step="1" value="22"></label>` +
     (state.platform === "darwin"
@@ -389,6 +424,14 @@ function renderSettings() {
         ["avif", "AVIF"],
       ]) +
       field("quality", "Qualité (1–100)", "number", 90) +
+      selectField("imageSize", "Redimensionnement", [
+        ["original", "Dimensions originales"],
+        ["width", "Largeur précise"],
+        ["height", "Hauteur précise"],
+        ["contain", "Largeur et hauteur maximales"],
+      ]) +
+      field("imageWidth", "Largeur (px)", "number", 1920) +
+      field("imageHeight", "Hauteur (px)", "number", 1080) +
       field("background", "Fond JPEG", "color", "#ffffff");
     hint =
       "Orientation appliquée, métadonnées compatibles conservées. Images animées ou multipages refusées pour éviter une perte silencieuse.";
@@ -557,6 +600,7 @@ function renderSettings() {
     $("opt-fast").checked = false;
   if ($("opt-ffmpegDefaults")) $("opt-ffmpegDefaults").onchange = encodingState;
   if ($("opt-crf")) $("opt-crf").oninput = encodingState;
+  if ($("opt-framerate")) $("opt-framerate").onchange = encodingState;
   encodingState();
   $("trash").disabled =
     state.busy || ["rename", "thumbnail", "csv", "duplicates"].includes(a);
@@ -704,6 +748,14 @@ function showModal(title, html) {
   if (!$("modal").open) $("modal").showModal();
 }
 $("close-modal").onclick = () => $("modal").close();
+$("finder-selection").onclick = guard(async () => {
+  const paths = await api.finderSelection();
+  if (!paths.length) {
+    log("Aucun élément sélectionné dans le Finder.");
+    return;
+  }
+  await addPaths(paths, true);
+});
 $("add").onclick = guard(async () => addPaths(await api.pick("files")));
 $("add-folder").onclick = guard(async () =>
   addPaths(await api.pick("folders")),
@@ -814,7 +866,7 @@ api.onDrop(
       throw Error(
         "Attendez la fin du traitement avant d’ajouter des fichiers.",
       );
-    await addPaths(paths);
+    await addPaths(paths, true);
   }),
 );
 $("start-seconds").onchange = guard(() =>
@@ -1154,7 +1206,7 @@ api.onEvent((e) => {
     $(e.id)?.click();
   }
   if (e.type === "incoming")
-    guard(async () => addPaths(await api.incoming()))();
+    guard(async () => addPaths(await api.incoming(), true))();
   if (e.type === "log") log(e.message);
   if (e.type === "progress") {
     $("progress").style.width = `${e.progress * 100}%`;
@@ -1213,7 +1265,7 @@ api.onEvent((e) => {
         state.current = null;
         state.edits = {};
         await select(null);
-        if (paths.length) await addPaths(paths);
+        if (paths.length) await addPaths(paths, true);
       })();
     }
   }
@@ -1231,5 +1283,6 @@ guard(async () => {
       "Installation à compléter : " + failed.map((c) => c.name).join(", "),
       "log-error",
     );
-  await addPaths(await api.incoming());
+  $("finder-selection").hidden = state.platform !== "darwin";
+  await addPaths(await api.incoming(), true);
 })();

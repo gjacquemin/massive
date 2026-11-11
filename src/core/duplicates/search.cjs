@@ -35,6 +35,83 @@ async function read(file) {
     return null;
   }
 }
+// La vignette de revue reste en couleur et conserve le ratio ; les hashes restent techniques.
+async function colorThumbnail(
+  info,
+  key,
+  cacheDir,
+  { signal, emit = () => {} } = {},
+) {
+  const name = hash(info.path + key) + "-color.thumb";
+  const target = path.join(cacheDir, name);
+  try {
+    await fs.access(target);
+    return name;
+  } catch {}
+  const temp = target + "." + crypto.randomUUID() + ".tmp";
+  if (info.kind === "image") {
+    try {
+      await require("sharp")(info.path)
+        .autoOrient()
+        .resize({
+          width: 480,
+          height: 480,
+          fit: "inside",
+          withoutEnlargement: true,
+        })
+        .flatten({ background: "#ffffff" })
+        .jpeg()
+        .toFile(temp);
+      if (identity(await fs.stat(info.path)) !== key)
+        throw Error("Image modifiée pendant son analyse");
+      await fs.rename(temp, target);
+      return name;
+    } finally {
+      await fs.rm(temp, { force: true });
+    }
+  }
+  const args = [
+    "-hide_banner",
+    "-nostdin",
+    "-y",
+    "-threads",
+    "2",
+    "-filter_threads",
+    "1",
+    "-ss",
+    String(Math.min(1, info.duration / 4)),
+    "-i",
+    info.path,
+    "-map",
+    "0:v:0",
+    "-frames:v",
+    "1",
+    "-vf",
+    "scale=480:270:force_original_aspect_ratio=decrease,setsar=1",
+    "-c:v",
+    "mjpeg",
+    "-q:v",
+    "3",
+    "-f",
+    "image2",
+    temp,
+  ];
+  emit({
+    type: "log",
+    message:
+      "$ " +
+      [binary("ffmpeg"), ...args].map((x) => JSON.stringify(x)).join(" "),
+  });
+  try {
+    await run(binary("ffmpeg"), args, { signal, outputMode: "tail" });
+    if (identity(await fs.stat(info.path)) !== key)
+      throw Error("Fichier modifié pendant la création de la vignette");
+    await fs.rename(temp, target);
+    return name;
+  } finally {
+    await fs.rm(temp, { force: true });
+  }
+}
 async function analyze(
   file,
   cacheDir,
@@ -50,22 +127,39 @@ async function analyze(
   const cached = await read(destination);
   if (cached?.version === VERSION && cached.key === key) {
     emit({ type: "log", message: "Cache doublons : " + file });
+    cached.thumb = await colorThumbnail(cached.info, key, cacheDir, {
+      signal,
+      emit,
+    });
+    await atomic(destination, cached);
     return cached;
   }
   const info = await mediaCache.get(file, { signal });
+  if (info.kind === "image") {
+    const imageSignature = await require("./image.cjs").imageSignature(info);
+    const thumb = await colorThumbnail(info, key, cacheDir, { signal, emit });
+    if (identity(await fs.stat(file)) !== key)
+      throw Error("Image modifiée pendant son analyse");
+    const result = {
+      version: VERSION,
+      key,
+      info,
+      frames: [],
+      imageSignature,
+      thumb,
+      mode: o.mode,
+      scene: o.scene,
+      quickMethod: o.quickMethod,
+      fastSamples: o.fastSamples,
+    };
+    await atomic(destination, result);
+    return result;
+  }
   if (info.kind !== "video") return null;
   const tmp = await fs.mkdtemp(path.join(cacheDir, "extract-"));
   try {
-    const { frames, preview } = await extract(info, tmp, o, { signal, emit });
-    let thumb;
-    if (preview) {
-      thumb = hash(file + key) + ".thumb";
-      await require("sharp")(preview, {
-        raw: { width: 96, height: 96, channels: 1 },
-      })
-        .jpeg()
-        .toFile(path.join(cacheDir, thumb));
-    }
+    const { frames } = await extract(info, tmp, o, { signal, emit });
+    const thumb = await colorThumbnail(info, key, cacheDir, { signal, emit });
     if (identity(await fs.stat(file)) !== key)
       throw Error("Fichier modifié pendant son analyse");
     const result = {
@@ -161,6 +255,7 @@ async function search({
             // Une file de comparaisons évite les courses entre les analyses parallèles.
             comparisonQueue = comparisonQueue.then(async () => {
               for (const previous of analyzed) {
+                if (previous.info.kind !== entry.info.kind) continue;
                 if (signal?.aborted) return;
                 const saveEntry = (record) =>
                   atomic(
@@ -225,13 +320,16 @@ async function search({
   emit({ type: "duplicate-done", session });
   return session;
 }
-async function restore(cacheDir) {
+async function restore(cacheDir, emit = () => {}) {
   const s = await read(path.join(cacheDir, "session.json"));
   if (!s || s.version !== VERSION) return null;
   const valid = [];
   for (const f of s.files) {
     try {
-      if (identity(await fs.stat(f.path)) === f.cacheKey) valid.push(f);
+      if (identity(await fs.stat(f.path)) === f.cacheKey) {
+        f.thumb = await colorThumbnail(f, f.cacheKey, cacheDir, { emit });
+        valid.push(f);
+      }
     } catch {}
   }
   s.files = valid;

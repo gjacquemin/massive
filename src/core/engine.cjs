@@ -70,6 +70,7 @@ function videoEncoding(o = {}) {
         ? ["-b:v", `${mbps}M`]
         : ["-preset", "medium", "-crf", String(crf)]
       : []),
+    ...(String(o.framerate) === "30" ? ["-r", "30"] : []),
     "-pix_fmt",
     "yuv420p",
     ...(o.codec === "h265" ? ["-tag:v", "hvc1"] : []),
@@ -332,6 +333,8 @@ class Engine {
           throw new Error("Qualité image invalide");
         const item = await make("." + fmt);
         let img = require("sharp")(f.path).autoOrient().keepMetadata();
+        const size = require("./image-size.cjs").imageSize(o);
+        if (size) img = img.resize(size);
         if (fmt === "jpg")
           img = img.flatten({ background: o.background || "#ffffff" });
         await img
@@ -432,7 +435,7 @@ class Engine {
                 "0",
                 "-map_chapters",
                 "-1",
-                ...(o.fast
+                ...(o.fast && String(o.framerate) !== "30"
                   ? ["-c:v", "copy", "-c:a", "copy"]
                   : [
                       ...videoEncoding(o),
@@ -450,7 +453,7 @@ class Engine {
             item.expect = {
               kind: "video",
               duration: seg.end - seg.start,
-              accurate: !o.fast,
+              accurate: !o.fast || String(o.framerate) === "30",
             };
           }
         } else {
@@ -477,7 +480,9 @@ class Engine {
               "0",
               "-map_chapters",
               "0",
-              ...(o.remux && o.action === "convert"
+              ...(o.remux &&
+              o.action === "convert" &&
+              String(o.framerate) !== "30"
                 ? ["-c:v", "copy", "-c:a", "copy"]
                 : [
                     ...filters,
@@ -559,7 +564,7 @@ class Engine {
     );
     try {
       const clips = [];
-      if (o.normalize) {
+      if (o.normalize || String(o.framerate) === "30") {
         for (let i = 0; i < files.length; i++) {
           const f = files[i],
             out = path.join(work, `clip-${i}.mp4`),

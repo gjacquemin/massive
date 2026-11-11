@@ -81,3 +81,7 @@ JavaScript, HTML et CSS sont développés sur plusieurs lignes et formatés avec
 - `ui/duplicates.js` : groupes, lecteurs utilisant le protocole média commun et actions manuelles.
 
 Les événements `duplicate-file`, `duplicate-pair`, `duplicate-progress` et `duplicate-done` empruntent le pont existant. Le verrou de tâche et le contrôleur d’annulation sont ceux du processus principal. Les miniatures JPEG portent l’extension `.thumb` et sont servies par le protocole média avec le type MIME adapté.
+
+- `core/image-size.cjs` : validation des dimensions image et modes de redimensionnement.
+- `core/duplicates/image.cjs` : signatures et comparaison des images fixes.
+- `core/finder.cjs` : lecture à la demande de la sélection Finder via JXA, URLs JSON puis chemins natifs (sans interpolation de chemins dans du code).
