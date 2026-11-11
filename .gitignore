@@ -1,7 +1,7 @@
 .DS_Store
 native/massive-mac
-ressources/Massive.iconset
-ressources/icon.icns
+resources/Massive.iconset
+resources/icon.icns
 dist
 node_modules
 test
