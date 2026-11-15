@@ -1,5 +1,6 @@
 /** Inventaire vidéo : UTF-8 avec BOM, séparateur point-virgule et décimales françaises. */
 const path = require("node:path");
+const { encodingScore } = require("./encoding-score.cjs");
 function numeric(value, digits = 3) {
   const n = Number(value);
   return value !== undefined &&
@@ -51,6 +52,11 @@ const columns = [
   "Création fichier (ISO)",
   "Modification fichier (ISO)",
   "Date média",
+  "Sobriété encodage (0–100, indicatif)",
+  "Avis volume",
+  "Débit vidéo de référence (kbit/s)",
+  "Dépassement du repère (%)",
+  "Base de calcul sobriété",
   "Erreur",
 ];
 function date(value) {
@@ -75,6 +81,7 @@ function videoCSV(files) {
 
     const v = f.video || {},
       audio = f.audio || [];
+    const efficiency = encodingScore(f);
     const join = (fn) => audio.map(fn).join(" | ");
     return [
       f.tags?.title || path.parse(f.path).name,
@@ -106,6 +113,11 @@ function videoCSV(files) {
       date(f.birthtime),
       date(f.mtime),
       f.tags?.creation_time || v.tags?.creation_time || "",
+      efficiency.score ?? "",
+      efficiency.label,
+      numeric(efficiency.reference),
+      numeric(efficiency.excess, 1),
+      efficiency.basis,
       f.error || "",
     ];
   });

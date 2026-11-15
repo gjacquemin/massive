@@ -40,6 +40,17 @@ function runCustom(script, files) {
 }
 // Vérifie les collisions sur disque et entre les noms prévus avant toute modification.
 async function planRename(files, o) {
+  // Les presets sont résolus ici pour partager exactement aperçu et exécution.
+  const preset = o.renamePreset || "personal";
+  if (preset !== "personal")
+    o = {
+      ...o,
+      renameMode: preset === "script" ? "custom" : "date",
+      prefix: "",
+      keepOriginalName: false,
+      dateSource: "modified",
+      utc: false,
+    };
   if (o.renameMode === "custom" && !o.script)
     throw new Error("Choisissez votre script .cjs");
   const custom =
@@ -71,6 +82,14 @@ async function planRename(files, o) {
       // Le nom source sert de préfixe sans dupliquer son extension.
       // La règle (date ou script) et ses collisions restent calculées comme auparavant.
       if (o.keepOriginalName) stem = `${path.parse(f.path).name} ${stem}`;
+      if (preset === "name" || preset === "prefix") {
+        const blocks = path.parse(f.path).name.trim().split(/\s+/);
+        const name =
+          preset === "prefix"
+            ? blocks[0]
+            : blocks.filter((b) => !/^\d+$/.test(b)).join(" ");
+        stem = [name, stem].filter(Boolean).join(" ");
+      }
       const target = path.join(dir, stem + ext),
         key = target.normalize("NFC").toLowerCase();
       let present = false;

@@ -62,6 +62,7 @@ contextBridge.exposeInMainWorld("massive", {
   cancel: call("cancel"),
   preview: call("preview"),
   black: call("black"),
+  scriptRevision: call("script-revision"),
   renamePlan: call("rename-plan"),
   reveal: call("reveal"),
   editScript: call("edit-script"),

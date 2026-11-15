@@ -50,6 +50,7 @@ const { pathToFileURL } = require("node:url");
         audio: [],
       },
     ];
+    window.renameCalls = 0;
     window.massive = {
       status: async () => ({
         checks: [{ name: "ffmpeg", ok: true }],
@@ -84,9 +85,11 @@ const { pathToFileURL } = require("node:url");
         { start: 0, end: 60 },
         { start: 60, end: 120 },
       ],
-      renamePlan: async () => [
+      scriptRevision: async () => String(window.scriptVersion || 0),
+      renamePlan: async () => (++window.renameCalls, [
         { from: files[0].path, to: "/media/20200101 120000.mp4" },
-      ],
+        { from: files[1].path, to: files[1].path },
+      ]),
       editScript: async () => {},
       history: async () => [],
       resume: async () => {},
@@ -285,10 +288,27 @@ const { pathToFileURL } = require("node:url");
   await page.evaluate(() => window.sendEvent({ type: "idle" }));
   await page.click('[data-action="rename"]');
   if (await page.locator("#opt-utc").count()) throw Error("UTC option remains");
-  await page.click("#rename-preview");
-  if (!(await page.locator("#modal-body").textContent()).includes("20200101"))
-    throw Error("Rename preview absent");
-  await page.click("#close-modal");
+  await page.waitForFunction(() =>
+    document.querySelector("#rename-live").textContent.includes("20200101"),
+  );
+  if (await page.locator(".viewer").isVisible())
+    throw Error("Rename video visible");
+  await page.click('[data-rename-preset="name"]');
+  if (await page.locator("#opt-prefix").isVisible())
+    throw Error("Custom fields visible in preset");
+  await page.click('[data-rename-preset="personal"]');
+  if (!(await page.locator("#opt-prefix").isVisible()))
+    throw Error("Custom fields missing");
+  await page.waitForFunction(() => document.querySelector("#rename-live .rename-unchanged"));
+  if (await page.locator(".rename-unchanged").evaluate(el => getComputedStyle(el).opacity) !== "0.5") throw Error("Unchanged opacity");
+  await page.waitForTimeout(700);
+  const beforeScriptSave = await page.evaluate(() => window.renameCalls);
+  await page.evaluate(() => window.scriptVersion = 1);
+  await page.waitForFunction(n => window.renameCalls > n, beforeScriptSave);
+  await page.waitForTimeout(700);
+  const beforeGUI = await page.evaluate(() => window.renameCalls);
+  await page.fill("#opt-prefix", "Expo ");
+  await page.waitForFunction(n => window.renameCalls > n, beforeGUI);
   await page.click('[data-action="resize"]');
   await page.selectOption("#preset", "0");
   if (

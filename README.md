@@ -353,3 +353,31 @@ Le menu « Fréquence d’images » propose « Par défaut » (aucun nouvel argu
 - Tout dossier déposé dans l’interface ou sur le Dock inclut ses sous-dossiers. Le bouton + Dossiers conserve l’ajout non récursif ; + Dossiers & sous-dossiers reste explicite. La sélection Finder de dossiers est récursive.
 
 Les tests couvrent le redimensionnement réel, l’orientation EXIF, les copies PNG/JPEG redimensionnées, les images différentes, le cache et l’interface simulée macOS/Windows. L’accès réel au Finder, la corbeille native et la compilation macOS ne peuvent pas être validés depuis Linux. Les caches existants et l’icône SVG sont conservés.
+
+## Version 2.5.0 — Renommage et sobriété d'encodage
+
+Quatre boutons de renommage :
+- **Garder le nom et ajouter la date** : sépare le nom sans extension sur les espaces, supprime les blocs constitués uniquement de chiffres et ajoute la date de modification locale (`YYYYMMDD HHmmss`). `robot2` reste conservé.
+- **Garder le préfixe et ajouter la date** : conserve le premier bloc, même numérique, et ajoute la même date.
+- **Renommer avec le script** : exécute le script choisi, sans ajout automatique. Le script retourne le nom sans extension.
+- **Personnalisé** : conserve tous les réglages précédents (source de date, préfixe, nom original et règle date/script).
+
+La liste Avant/Après remplace la vidéo. Elle s'actualise après modification des réglages, de la liste ou sauvegarde du script externe (vérification toutes les 600 ms, sans réexécution si rien ne change). Les noms inchangés apparaissent à 50 % d'opacité. Un script invalide affiche une erreur. Extensions préservées, collisions résolues par les secondes dans le nom, dates des fichiers inchangées. Le script est du code local de confiance : garder une fonction pure, car les aperçus l'exécutent également.
+
+### Note CSV : repérer le débit excessif
+
+Cinq colonnes : note indicative sur 100 (plus élevé = moins de débit excessif), avis, débit de référence, dépassement en pourcentage et base du calcul. Les analyses du cache sont réutilisées ; aucun décodage supplémentaire.
+
+Repère choisi pour un usage ordinateur : **H.264 1080p30 à 5 000 kbit/s**. Convention heuristique de Massive, pas un seuil universel ni une garantie de qualité.
+
+`repère_kbit/s = 5000 × (largeur × hauteur / 2073600)^0,75 × (ips / 30)^0,5 × facteur_codec`
+
+Facteurs : H.264 1 ; HEVC 0,65 ; AV1 0,55 ; VP9 0,70 ; MPEG-4 1,5 ; MPEG-2 2 ; VP8 1,3. Autres codecs : non évalués.
+
+Débit vidéo mesuré si disponible. Sinon estimation `taille_octets × 8 / durée_secondes − somme_débits_audio` : elle inclut encore conteneur et autres flux, signalés dans le CSV. Si un débit audio manque, aucune note pour cette estimation. Métadonnées essentielles manquantes : non évalué.
+
+`note = arrondi(100 × min(1, repère / débit_vidéo))`
+
+`dépassement = max(0, (débit_vidéo / repère − 1) × 100)`
+
+Avis : dépassement ≤25 % « Volume raisonnable » ; ≤100 % « À examiner » ; au-delà « Volumineux — réencodage à envisager ». Trier les notes croissantes pour trouver les candidats. Une vidéo déjà dégradée et très compressée peut obtenir 100 : la note ne mesure pas la qualité visuelle. Grain, mouvement, HDR, profondeur de couleur et complexité des scènes ne sont pas analysés. Comparer un extrait avant de réencoder un film. Aucun réencodage ou effacement automatique.

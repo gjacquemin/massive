@@ -1059,3 +1059,20 @@ input[type="number"]::-webkit-inner-spin-button {
   object-fit: contain;
   background: #080b10;
 }
+
+.rename-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.rename-unchanged {
+  opacity: 0.5;
+}
+#rename-live {
+  overflow: auto;
+  max-height: 420px;
+}
+#rename-live td {
+  overflow-wrap: anywhere;
+}

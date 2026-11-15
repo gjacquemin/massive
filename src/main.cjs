@@ -538,6 +538,8 @@ app.whenReady().then(async () => {
   ipcMain.handle("rename-plan", async (_, p, o) => {
     const list = selected(p);
     if (
+      (!o.renamePreset || o.renamePreset === "personal") &&
+      o.renameMode !== "custom" &&
       o.dateSource === "media" &&
       list.some((f) => !f.tags?.creation_time && !f.video?.tags?.creation_time)
     )
@@ -545,6 +547,15 @@ app.whenReady().then(async () => {
     return planRename(list, o);
   });
   ipcMain.handle("reveal", (_, p) => shell.showItemInFolder(p));
+  // Une signature légère détecte aussi les sauvegardes atomiques des éditeurs.
+  ipcMain.handle("script-revision", async (_, p) => {
+    try {
+      const s = await fs.stat(p);
+      return `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`;
+    } catch {
+      return "absent";
+    }
+  });
   ipcMain.handle("edit-script", (_, p) => shell.openPath(p));
   ipcMain.handle("history", async () => {
     const names = (await fs.readdir(cacheDir)).filter((n) =>

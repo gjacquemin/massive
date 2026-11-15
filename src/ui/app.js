@@ -310,7 +310,18 @@ function renderSettings() {
   settingsAction = a;
   const duplicatesMode = a === "duplicates";
   $("duplicates").hidden = !duplicatesMode;
-  document.querySelector(".viewer").hidden = duplicatesMode;
+  document.querySelector(".viewer").hidden = duplicatesMode || a === "rename";
+  if (!$("rename-live")) {
+    const box = document.createElement("section");
+    box.id = "rename-live";
+    box.className = "settings";
+    viewer.after(box);
+  }
+  $("rename-live").hidden = a !== "rename";
+  if (a === "rename") {
+    viewer.after($("rename-live"));
+    $("video").pause();
+  }
   if (duplicatesMode) {
     $("settings").hidden = true;
     $("process-settings").hidden = true;
@@ -664,8 +675,92 @@ function renderSettings() {
         `<table class="rename-preview"><thead><tr><th>Avant</th><th>Après</th></tr></thead><tbody>${p.map((x) => `<tr><td>${esc(x.from.split("/").pop())}</td><td>${esc(x.to.split("/").pop())}</td></tr>`).join("")}</tbody></table>`,
       );
     });
+  if (a === "rename") {
+    const presets = document.createElement("div");
+    presets.className = "rename-presets";
+    presets.innerHTML =
+      '<input id="opt-renamePreset" type="hidden" value="personal">' +
+      [
+        ["name", "Garder le nom et ajouter la date"],
+        ["prefix", "Garder le préfixe et ajouter la date"],
+        ["script", "Renommer avec le script"],
+        ["personal", "Personnalisé"],
+      ]
+        .map(
+          ([value, title]) =>
+            `<button type="button" data-rename-preset="${value}">${title}</button>`,
+        )
+        .join("");
+    panel.querySelector("h3").after(presets);
+    const choose = (value) => {
+      $("opt-renamePreset").value = value;
+      presets.querySelectorAll("button").forEach((b) => {
+        b.classList.toggle("primary", b.dataset.renamePreset === value);
+        b.setAttribute(
+          "aria-pressed",
+          String(b.dataset.renamePreset === value),
+        );
+      });
+      for (const name of [
+        "renameMode",
+        "dateSource",
+        "prefix",
+        "keepOriginalName",
+      ])
+        $("opt-" + name).closest("label").hidden = value !== "personal";
+      for (const id of ["pick-script", "edit-script"])
+        $(id).hidden = !["personal", "script"].includes(value);
+      renamePreviewKey = "";
+    };
+    presets
+      .querySelectorAll("button")
+      .forEach((b) => (b.onclick = () => choose(b.dataset.renamePreset)));
+    choose(state.renamePreset || "personal");
+    presets.addEventListener(
+      "click",
+      () => (state.renamePreset = $("opt-renamePreset").value),
+    );
+    $("rename-preview").hidden = true;
+  }
   setBusy(state.busy);
 }
+// Un seul aperçu en vol ; une modification survenue entre-temps invalide sa réponse.
+let renamePreviewKey = "",
+  renamePreviewRunning = false;
+setInterval(async () => {
+  if ($("action").value !== "rename" || state.busy || renamePreviewRunning)
+    return;
+  renamePreviewRunning = true;
+  try {
+    const paths = compatible().map((f) => f.path),
+      o = options();
+    const revision = await api.scriptRevision(o.script);
+    const key = JSON.stringify([paths, o, revision]);
+    if (key === renamePreviewKey) return;
+    renamePreviewKey = key;
+    $("rename-live").textContent = "Actualisation des noms…";
+    const plans = paths.length ? await api.renamePlan(paths, o) : [];
+    if (
+      $("action").value !== "rename" ||
+      JSON.stringify(options()) !== JSON.stringify(o) ||
+      JSON.stringify(compatible().map((f) => f.path)) !== JSON.stringify(paths)
+    ) {
+      renamePreviewKey = "";
+      return;
+    }
+    const name = (p) => p.split(/[\\/]/).pop();
+    $("rename-live").innerHTML =
+      "<h3>Aperçu des noms</h3>" +
+      (plans.length
+        ? `<table class="rename-preview"><thead><tr><th>Avant</th><th>Après</th></tr></thead><tbody>${plans.map((p) => `<tr class="${p.from === p.to ? "rename-unchanged" : ""}"><td>${esc(name(p.from))}</td><td>${esc(name(p.to))}</td></tr>`).join("")}</tbody></table>`
+        : "<p>Ajoutez des fichiers à gauche.</p>");
+  } catch (error) {
+    if ($("action").value === "rename")
+      $("rename-live").textContent = "Aperçu indisponible : " + error.message;
+  } finally {
+    renamePreviewRunning = false;
+  }
+}, 600);
 function compatible() {
   const a = $("action").value;
   return state.files.filter((f) =>
