@@ -1076,3 +1076,92 @@ input[type="number"]::-webkit-inner-spin-button {
 #rename-live td {
   overflow-wrap: anywhere;
 }
+
+/* Le tableau défile dans son propre panneau ; l'aperçu reste à l'écran. */
+main.csv-mode {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+main.csv-mode > .action-bar,
+main.csv-mode > .viewer {
+  flex-shrink: 0;
+}
+main.csv-mode .screen {
+  height: clamp(120px, 25vh, 240px);
+}
+main.csv-mode #process-settings {
+  display: none;
+}
+#csv-results {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  margin-top: 12px;
+}
+#csv-results[hidden] {
+  display: none;
+}
+.csv-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.csv-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+}
+.csv-scroll table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: max-content;
+  min-width: 100%;
+  font-size: 12px;
+}
+.csv-scroll th {
+  position: sticky;
+  top: 0;
+  background: #191e26;
+  z-index: 1;
+}
+.csv-scroll th,
+.csv-scroll td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.csv-scroll th button {
+  font-size: 12px;
+}
+.csv-scroll tbody tr {
+  cursor: pointer;
+}
+.csv-scroll tbody tr:hover,
+.csv-scroll tr.selected {
+  background: #343b46;
+}
+.button-icon {
+  width: 17px;
+  height: 17px;
+  vertical-align: middle;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#apply-removals {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  margin-left: auto;
+  padding: 8px 12px;
+  min-height: 36px;
+  font-size: 13px;
+}

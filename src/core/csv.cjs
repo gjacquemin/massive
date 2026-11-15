@@ -67,7 +67,7 @@ function timecode(seconds) {
   const ms = Math.round(seconds * 1000);
   return `${String(Math.floor(ms / 3600000)).padStart(2, "0")}:${String(Math.floor(ms / 60000) % 60).padStart(2, "0")}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}.${String(ms % 1000).padStart(3, "0")}`;
 }
-function videoCSV(files) {
+function videoTable(files) {
   const rows = files.map((f) => {
     if (f.error) {
       // Un fichier illisible n’a pas zéro piste : ses mesures sont inconnues.
@@ -121,10 +121,14 @@ function videoCSV(files) {
       f.error || "",
     ];
   });
+  return { columns, rows };
+}
+function videoCSV(files) {
+  const { rows } = videoTable(files);
   return (
     "\uFEFF" +
     [columns, ...rows].map((row) => row.map(cell).join(";")).join("\r\n") +
     "\r\n"
   );
 }
-module.exports = { videoCSV, columns };
+module.exports = { videoCSV, videoTable, columns };

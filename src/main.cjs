@@ -318,6 +318,7 @@ app.whenReady().then(async () => {
       return {
         path: destination,
         count: rows.length,
+        table: require("./core/csv.cjs").videoTable(rows),
         errors: rows.filter((row) => row.error).length,
       };
     } finally {

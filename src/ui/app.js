@@ -303,11 +303,22 @@ function renderSettings() {
     $("process-settings").after($("settings"));
   }
   // Le réglage de coupe précède l’encodage dans l’onglet Raccourcir.
-  if ($("action").value === "trim") $("settings").before($("editor"));
+  if (["trim", "split"].includes($("action").value))
+    $("settings").before($("editor"));
   else $("settings").after($("editor"));
   $("process-settings").replaceChildren();
   const a = $("action").value;
   settingsAction = a;
+  document.querySelector("main").classList.toggle("csv-mode", a === "csv");
+  if (!$("csv-results")) {
+    const box = document.createElement("section");
+    box.id = "csv-results";
+    box.innerHTML =
+      '<p class="hint">Exportez le CSV pour afficher le tableau ici.</p>';
+    viewer.after(box);
+  }
+  $("csv-results").hidden = a !== "csv";
+  if (a === "csv") viewer.after($("csv-results"));
   const duplicatesMode = a === "duplicates";
   $("duplicates").hidden = !duplicatesMode;
   document.querySelector(".viewer").hidden = duplicatesMode || a === "rename";
@@ -1148,6 +1159,68 @@ $("reset-output").onclick = () => {
   state.outputDir = "";
   $("output").textContent = "Sortie : à côté des originaux";
 };
+// Même matrice que l'export : aucun parsing du CSV ni nouvelle analyse média.
+function renderCSVTable() {
+  const table = state.csvTable;
+  if (!table) return;
+  const sort = state.csvSort;
+  const numericColumns = new Set([
+    5, 6, 7, 9, 10, 13, 14, 15, 18, 24, 25, 29, 31, 32,
+  ]);
+  const rows = table.rows.map((cells, index) => ({ cells, index }));
+  if (sort.column >= 0)
+    rows.sort((a, b) => {
+      const x = String(a.cells[sort.column] ?? ""),
+        y = String(b.cells[sort.column] ?? "");
+      // Les valeurs inconnues restent en fin de tableau, dans les deux sens.
+      if (!x || !y) return !x && !y ? a.index - b.index : !x ? 1 : -1;
+      const order = numericColumns.has(sort.column)
+        ? Number(x.replace(",", ".")) - Number(y.replace(",", "."))
+        : x.localeCompare(y, "fr", { numeric: true, sensitivity: "base" });
+      return order * sort.direction || a.index - b.index;
+    });
+  $("csv-results").innerHTML =
+    `<div class="csv-heading"><strong>${rows.length} vidéo(s)</strong><button id="csv-reveal">Afficher le CSV dans son dossier</button></div><div class="csv-scroll" tabindex="0" aria-label="Tableau des vidéos exportées"><table><thead><tr>${table.columns.map((title, i) => `<th aria-sort="${sort.column !== i ? "none" : sort.direction === 1 ? "ascending" : "descending"}"><button data-csv-sort="${i}">${esc(title)} ${sort.column === i ? (sort.direction === 1 ? "↑" : "↓") : "↕"}</button></th>`).join("")}</tr></thead><tbody>${rows.map(({ cells, index }) => `<tr tabindex="0" data-csv-row="${index}" class="${cells[2] === state.current ? "selected" : ""}">${cells.map((cell) => `<td>${esc(String(cell ?? ""))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  $("csv-reveal").onclick = guard(() => api.reveal(state.csvPath));
+  $("csv-results")
+    .querySelectorAll("[data-csv-sort]")
+    .forEach(
+      (button) =>
+        (button.onclick = () => {
+          const column = Number(button.dataset.csvSort);
+          state.csvSort = {
+            column,
+            direction: sort.column === column ? -sort.direction : 1,
+          };
+          const scroll = $("csv-results").querySelector(".csv-scroll");
+          const left = scroll.scrollLeft;
+          renderCSVTable();
+          $("csv-results").querySelector(".csv-scroll").scrollLeft = left;
+        }),
+    );
+  $("csv-results")
+    .querySelectorAll("[data-csv-row]")
+    .forEach((row) => {
+      const activate = guard(async () => {
+        const path = table.rows[Number(row.dataset.csvRow)][2];
+        if (!state.files.some((f) => f.path === path))
+          throw Error(
+            "Ce fichier n’est plus dans la liste. Ajoutez-le à nouveau pour le prévisualiser.",
+          );
+        await select(path);
+        $("csv-results")
+          .querySelectorAll("[data-csv-row]")
+          .forEach((r) => r.classList.toggle("selected", r === row));
+      });
+      row.onclick = activate;
+      row.onkeydown = (event) => {
+        if (["Enter", " "].includes(event.key)) {
+          event.preventDefault();
+          activate();
+        }
+      };
+    });
+}
 // Valide la sélection puis confie le travail au processus principal.
 // La progression et la fin arrivent ensuite par les événements IPC.
 async function launch() {
@@ -1179,10 +1252,10 @@ async function launch() {
             `${result.errors} fichier(s) illisible(s) : consultez la colonne Erreur.`,
             "log-error",
           );
-        showModal(
-          "Export CSV terminé",
-          `<p>${result.count} vidéo(s) exportée(s).</p><button data-reveal="${esc(result.path)}">Afficher le CSV dans son dossier</button>`,
-        );
+        state.csvTable = result.table;
+        state.csvPath = result.path;
+        state.csvSort = { column: -1, direction: 1 };
+        renderCSVTable();
       }
     } finally {
       setBusy(false);

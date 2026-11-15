@@ -381,3 +381,15 @@ Débit vidéo mesuré si disponible. Sinon estimation `taille_octets × 8 / dur�
 `dépassement = max(0, (débit_vidéo / repère − 1) × 100)`
 
 Avis : dépassement ≤25 % « Volume raisonnable » ; ≤100 % « À examiner » ; au-delà « Volumineux — réencodage à envisager ». Trier les notes croissantes pour trouver les candidats. Une vidéo déjà dégradée et très compressée peut obtenir 100 : la note ne mesure pas la qualité visuelle. Grain, mouvement, HDR, profondeur de couleur et complexité des scènes ne sont pas analysés. Comparer un extrait avant de réencoder un film. Aucun réencodage ou effacement automatique.
+
+## Version 2.5.1 — Tableau CSV interactif
+
+Après export, le tableau apparaît dans l'onglet CSV. Un clic sur un en-tête trie la colonne, un second inverse le sens ; les colonnes de mesures sont triées numériquement et les valeurs absentes restent en fin de liste. Un clic sur une ligne (ou Entrée au clavier) sélectionne la vidéo dans l'aperçu commun. Le tableau possède son propre défilement horizontal/vertical, sous une prévisualisation fixe. Il représente le dernier export réussi, conservé pendant la session ; réexporter pour actualiser les données après modification des fichiers.
+
+Le bloc Segments précède maintenant Encodage et conteneur ; les commandes ont des icônes et Scinder ici est jaune. Dans Raccourcir, les commandes de position sont des icônes avec infobulles et le bouton d'application au lot est compact, aligné à droite.
+
+Le preset Garder le nom et ajouter la date enlève aussi les blocs `v` suivis uniquement de chiffres, sans distinction de casse (`v2`, `V12`). `v2beta`, `robot2` et les autres mots restent conservés.
+
+## Version 2.5.2 — Blocs répétés
+
+Les deux presets « Garder le nom » et « Garder le préfixe » dédupliquent les blocs du nom avant d'appliquer leur règle. La première occurrence et son écriture sont conservées ; la comparaison ignore les majuscules/minuscules. Le preset préfixe conserve toujours uniquement le premier bloc. Exemple : `Expo robot Expo robot v2 123` devient `Expo robot YYYYMMDD HHmmss` avec le preset nom.

@@ -83,11 +83,18 @@ async function planRename(files, o) {
       // La règle (date ou script) et ses collisions restent calculées comme auparavant.
       if (o.keepOriginalName) stem = `${path.parse(f.path).name} ${stem}`;
       if (preset === "name" || preset === "prefix") {
-        const blocks = path.parse(f.path).name.trim().split(/\s+/);
+        // Conserver la première occurrence de chaque bloc, dans son ordre initial.
+        const seen = new Set();
+        const blocks = path.parse(f.path).name.trim().split(/\s+/).filter(block => {
+          const key = block.normalize("NFC").toLocaleLowerCase("fr");
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
         const name =
           preset === "prefix"
             ? blocks[0]
-            : blocks.filter((b) => !/^\d+$/.test(b)).join(" ");
+            : blocks.filter((b) => !/^(?:v)?\d+$/i.test(b)).join(" ");
         stem = [name, stem].filter(Boolean).join(" ");
       }
       const target = path.join(dir, stem + ext),

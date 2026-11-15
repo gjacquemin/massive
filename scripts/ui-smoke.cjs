@@ -72,7 +72,29 @@ const { pathToFileURL } = require("node:url");
       },
       exportCSV: async (paths) => {
         window.csvPaths = paths;
-        return { path: "/media/export.csv", count: paths.length, errors: 0 };
+        return {
+          path: "/media/export.csv",
+          count: paths.length,
+          errors: 0,
+          table: {
+            columns: [
+              "Titre",
+              "Nom",
+              "Chemin",
+              "Conteneur",
+              "Extension",
+              "Taille",
+            ],
+            rows: Array.from({ length: 70 }, (_, i) => [
+              "Vidéo " + i,
+              "Test.mp4",
+              paths[0],
+              "mp4",
+              ".mp4",
+              i === 0 ? "100" : String(i),
+            ]),
+          },
+        };
       },
       start: async (paths, o) => {
         window.started = { paths, o };
@@ -86,10 +108,13 @@ const { pathToFileURL } = require("node:url");
         { start: 60, end: 120 },
       ],
       scriptRevision: async () => String(window.scriptVersion || 0),
-      renamePlan: async () => (++window.renameCalls, [
-        { from: files[0].path, to: "/media/20200101 120000.mp4" },
-        { from: files[1].path, to: files[1].path },
-      ]),
+      renamePlan: async () => (
+        ++window.renameCalls,
+        [
+          { from: files[0].path, to: "/media/20200101 120000.mp4" },
+          { from: files[1].path, to: files[1].path },
+        ]
+      ),
       editScript: async () => {},
       history: async () => [],
       resume: async () => {},
@@ -299,16 +324,23 @@ const { pathToFileURL } = require("node:url");
   await page.click('[data-rename-preset="personal"]');
   if (!(await page.locator("#opt-prefix").isVisible()))
     throw Error("Custom fields missing");
-  await page.waitForFunction(() => document.querySelector("#rename-live .rename-unchanged"));
-  if (await page.locator(".rename-unchanged").evaluate(el => getComputedStyle(el).opacity) !== "0.5") throw Error("Unchanged opacity");
+  await page.waitForFunction(() =>
+    document.querySelector("#rename-live .rename-unchanged"),
+  );
+  if (
+    (await page
+      .locator(".rename-unchanged")
+      .evaluate((el) => getComputedStyle(el).opacity)) !== "0.5"
+  )
+    throw Error("Unchanged opacity");
   await page.waitForTimeout(700);
   const beforeScriptSave = await page.evaluate(() => window.renameCalls);
-  await page.evaluate(() => window.scriptVersion = 1);
-  await page.waitForFunction(n => window.renameCalls > n, beforeScriptSave);
+  await page.evaluate(() => (window.scriptVersion = 1));
+  await page.waitForFunction((n) => window.renameCalls > n, beforeScriptSave);
   await page.waitForTimeout(700);
   const beforeGUI = await page.evaluate(() => window.renameCalls);
   await page.fill("#opt-prefix", "Expo ");
-  await page.waitForFunction(n => window.renameCalls > n, beforeGUI);
+  await page.waitForFunction((n) => window.renameCalls > n, beforeGUI);
   await page.click('[data-action="resize"]');
   await page.selectOption("#preset", "0");
   if (
@@ -378,7 +410,38 @@ const { pathToFileURL } = require("node:url");
   await page.click("#run");
   if ((await page.evaluate(() => window.csvPaths))?.length !== 1)
     throw Error("CSV selection not sent");
-  await page.click("#close-modal");
+  await page.waitForSelector("#csv-results tbody tr");
+  await page.click('[data-csv-sort="5"]');
+  if (
+    (await page
+      .locator("#csv-results tbody tr")
+      .first()
+      .locator("td")
+      .last()
+      .textContent()) !== "1"
+  )
+    throw Error("CSV numeric sorting");
+  await page.click('[data-csv-sort="5"]');
+  if (
+    (await page
+      .locator("#csv-results tbody tr")
+      .first()
+      .locator("td")
+      .last()
+      .textContent()) !== "100"
+  )
+    throw Error("CSV descending sorting");
+  const viewerBefore = await page.locator(".viewer").boundingBox();
+  await page
+    .locator(".csv-scroll")
+    .evaluate((el) => (el.scrollTop = el.scrollHeight));
+  const viewerAfter = await page.locator(".viewer").boundingBox();
+  if (viewerBefore.y !== viewerAfter.y || viewerAfter.y < 0)
+    throw Error("CSV preview scrolls away");
+  await page.locator(".csv-scroll").evaluate((el) => (el.scrollTop = 0));
+  await page.locator("#csv-results tbody tr").first().click();
+  if (!(await page.locator("#csv-results tr.selected").count()))
+    throw Error("CSV row selection");
   await page.click('[data-action="trim"]');
   if (!(await page.locator("#settings").isVisible()))
     throw Error("Encoding not restored");
