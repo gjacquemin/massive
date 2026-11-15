@@ -278,7 +278,8 @@ app.whenReady().then(async () => {
           });
           let row;
           try {
-            row = await mediaCache.get(file.path);
+            row = { ...await mediaCache.get(file.path),
+              conversionAttempt: await new (require("./core/conversion-cache.cjs").ConversionCache)(cacheDir).get(file.path) };
           } catch (error) {
             row = { path: file.path, name: file.name, error: error.message };
           }

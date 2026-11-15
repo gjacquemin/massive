@@ -41,11 +41,11 @@ async function unique(dir, stem, ext, reserved = new Set()) {
   throw new Error("Impossible de trouver un nom libre");
 }
 // Keep codec/container choices explicit, leave encoder tuning to FFmpeg by default.
-// Le mode par défaut omet les réglages de qualité. VideoToolbox est réservé à macOS.
+// Le mode par défaut omet la qualité logicielle ; VideoToolbox utilise 5 Mbit/s.
 function videoEncoding(o = {}) {
   const custom = o.ffmpegDefaults === false;
   const crf = Number(o.crf ?? 22),
-    mbps = Number(o.videoMbps ?? 8);
+    mbps = Number(o.videoMbps ?? 5);
   if (
     custom &&
     (!Number.isFinite(crf) ||
@@ -65,11 +65,9 @@ function videoEncoding(o = {}) {
       : o.codec === "h265"
         ? "libx265"
         : "libx264",
-    ...(custom
-      ? hardware
-        ? ["-b:v", `${mbps}M`]
-        : ["-preset", "medium", "-crf", String(crf)]
-      : []),
+    ...(hardware
+      ? ["-b:v", `${custom ? mbps : 5}M`]
+      : custom ? ["-preset", "medium", "-crf", String(crf)] : []),
     ...(String(o.framerate) === "30" ? ["-r", "30"] : []),
     "-pix_fmt",
     "yuv420p",
@@ -271,6 +269,12 @@ class Engine {
         { ...o, outputDir: outDir, replacementOriginal: source },
         signal,
       );
+      if (result.keptOriginal) {
+        // Restaurer le nom libéré sans écraser un éventuel fichier concurrent.
+        await fs.link(staged, source);
+        await fs.unlink(staged);
+        result.outputs = [source];
+      }
       return { ...result, source };
     } catch (error) {
       if (moved && (await exists(staged))) {
@@ -511,6 +515,15 @@ class Engine {
       }
       await this.meta.assertUnchanged(f.path, original);
       checkAbort(signal);
+      if (o.action === "convert" && o.keepSmallerOriginal !== false) {
+        const convertedSize = (await Promise.all(pending.map(item => fs.stat(item.temp))))
+          .reduce((sum, stat) => sum + stat.size, 0);
+        if (convertedSize > f.size) {
+          this.emit({ type: "log", message: "Conversion plus volumineuse : original conservé." });
+          return { status: "done", source: f.path, outputs: [f.path],
+            keptOriginal: true, replaced: false, convertedSize };
+        }
+      }
       if (o.action === "thumbnail" && o.setIcon) {
         try {
           await this.meta.icon(f.path, pending[0].temp);
@@ -535,6 +548,7 @@ class Engine {
         status: "done",
         source: f.path,
         outputs: published,
+        ...(o.action === "convert" ? { replaced: !!o.trash, keptOriginal: false } : {}),
         icon: !!o.setIcon,
       };
     } catch (e) {
@@ -819,7 +833,7 @@ class Engine {
               previous.then(() => gate),
             );
             await previous;
-            let result;
+            let result, initialSize;
             try {
               checkAbort(signal);
               active.set(source, 0);
@@ -850,6 +864,7 @@ class Engine {
               });
               worker.executeFF = this.executeFF.bind(worker);
               const file = await inspect(source, { signal });
+              initialSize = file.size;
               result = await worker.processOne(
                 file,
                 { ...opts, ...(opts.perFile?.[source] || {}) },
@@ -864,6 +879,23 @@ class Engine {
               };
             } finally {
               release();
+            }
+            if (opts.action === "convert") {
+              // Mesurer la source avant traitement : elle peut ensuite partir à la corbeille.
+              result.initialSize = initialSize;
+              if (result.status === "done" && !result.keptOriginal) {
+                try {
+                  const stats = await Promise.all(result.outputs.map(p => fs.stat(p)));
+                  result.convertedSize = stats.reduce((sum, stat) => sum + stat.size, 0);
+                } catch {
+                  // Une mesure indisponible ne transforme pas une conversion réussie en échec.
+                  result.convertedSize = null;
+                }
+              }
+            }
+            if (opts.action === "convert") {
+              try { await new (require("./conversion-cache.cjs").ConversionCache)(this.cacheDir).record(result); }
+              catch (error) { this.emit({type:"log", message:"Cache de conversion non enregistré : " + error.message}); }
             }
             active.delete(source);
             completed++;

@@ -393,3 +393,21 @@ Le preset Garder le nom et ajouter la date enlève aussi les blocs `v` suivis un
 ## Version 2.5.2 — Blocs répétés
 
 Les deux presets « Garder le nom » et « Garder le préfixe » dédupliquent les blocs du nom avant d'appliquer leur règle. La première occurrence et son écriture sont conservées ; la comparaison ignore les majuscules/minuscules. Le preset préfixe conserve toujours uniquement le premier bloc. Exemple : `Expo robot Expo robot v2 123` devient `Expo robot YYYYMMDD HHmmss` avec le preset nom.
+
+## Version 2.5.3 — Bilan des conversions
+
+À la fin d'un lot Convertir, le journal affiche le nom et les tailles avant/après en Mo décimaux (1 Mo = 1 000 000 octets). Les mesures sont conservées dans l'historique technique du lot ; échecs, annulations et mesures inconnues affichent un tiret pour la sortie. La taille initiale est lue avant traitement et mise à la corbeille éventuelle.
+
+L'encodage matériel macOS utilise désormais 5 Mbit/s par défaut, y compris lorsque les paramètres FFmpeg par défaut sont cochés. Le débit reste personnalisable en décochant cette option ; la copie sans réencodage ne change pas le débit.
+
+## Version 2.5.4 — Conserver l'original plus léger
+
+Dans Convertir, « Garder l'original si le fichier est moins volumineux » est coché par défaut. La comparaison porte sur les octets, après validation et avant publication ou corbeille. Si la sortie est strictement plus grosse, elle est abandonnée et l'original conservé à son emplacement initial. À taille égale, la conversion suit son cours. Cela s'applique aussi à une sortie dans un autre dossier. Décocher permet de conserver une conversion plus grosse.
+
+Le bilan affiche la taille de la conversion tentée, même abandonnée, et « Remplacé » : Oui, Non — original conservé, ou Non — sortie séparée si la corbeille est désactivée. Les erreurs affichent un tiret.
+
+## Version 2.5.5 — Tentatives et ajout par chemins
+
+La colonne CSV « Tentative de conversion » indique la dernière tentative connue : original conservé, version convertie conservée, échec ou annulation. Elle est mémorisée dans `conversion-attempts` au sein du dossier de données de Massive, persiste au redémarrage et devient caduque si l'identité du fichier change (taille, dates de modification/changement, inode). Un chemin renommé n'hérite pas automatiquement de cette information. Les anciennes conversions antérieures à cette version ne sont pas rétroactivement renseignées. « Non » signifie aucune tentative connue pour ce fichier dans son état actuel.
+
+À gauche, « + Coller des chemins » ouvre une saisie multiligne : un chemin complet par ligne, guillemets autour du chemin acceptés. Les chemins répétés sont dédupliqués, les espaces préservés ; l'import réutilise le scan et son journal. Les dossiers collés incluent leurs sous-dossiers.

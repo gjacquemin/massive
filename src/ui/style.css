@@ -1165,3 +1165,9 @@ main.csv-mode #process-settings {
   min-height: 36px;
   font-size: 13px;
 }
+
+.conversion-summary { overflow-x:auto; margin:10px 0; }
+.conversion-summary table { border-collapse:collapse; width:100%; }
+.conversion-summary caption { text-align:left; font-weight:600; margin-bottom:6px; }
+.conversion-summary th, .conversion-summary td { text-align:right; padding:5px 10px; border-bottom:1px solid var(--line); }
+.conversion-summary th:first-child, .conversion-summary td:first-child { text-align:left; overflow-wrap:anywhere; }

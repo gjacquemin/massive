@@ -94,6 +94,7 @@ function setBusy(b) {
   for (const id of [
     "add",
     "add-folder",
+    "add-paths",
     "clear",
     "action",
     "add-tree",
@@ -374,11 +375,11 @@ function renderSettings() {
       ? check("hardware", "Accélération matérielle macOS", true)
       : "") +
     (state.platform === "darwin"
-      ? field("videoMbps", "Débit matériel (Mbit/s)", "number", 8)
+      ? field("videoMbps", "Débit matériel (Mbit/s)", "number", 5)
       : "") +
     field("bitrate", "Débit audio (kbit/s)", "number", 192);
   if (a === "convert") {
-    html = encoding() + check("remux", "Changer seulement le conteneur");
+    html = encoding() + check("keepSmallerOriginal", "Garder l’original si le fichier est moins volumineux", true) + check("remux", "Changer seulement le conteneur");
     hint = "";
   }
   if (a === "trim" || a === "split") {
@@ -865,6 +866,20 @@ $("finder-selection").onclick = guard(async () => {
   }
   await addPaths(paths, true);
 });
+$("add-paths").onclick = () => {
+  showModal("Ajouter des fichiers par leurs chemins", '<p>Un chemin complet par ligne. Les espaces dans les noms sont conservés.</p><textarea id="pasted-paths" rows="10" style="width:100%;box-sizing:border-box" aria-label="Chemins des fichiers" placeholder="/Users/nom/Vidéos/Mon film.mp4"></textarea><p id="paths-error" role="alert"></p><button id="submit-paths" class="primary">Ajouter à la liste</button>');
+  $("pasted-paths").focus();
+  $("submit-paths").onclick = guard(async () => {
+    const paths = [...new Set($("pasted-paths").value.split(/\r?\n/).map(line => {
+      let p = line.trim();
+      if (p.length > 1 && ((p.startsWith('"') && p.endsWith('"')) || (p.startsWith("'") && p.endsWith("'")))) p = p.slice(1, -1);
+      return p;
+    }).filter(Boolean))];
+    if (!paths.length) { $("paths-error").textContent = "Collez au moins un chemin."; return; }
+    $("modal").close();
+    await addPaths(paths, true);
+  });
+};
 $("add").onclick = guard(async () => addPaths(await api.pick("files")));
 $("add-folder").onclick = guard(async () =>
   addPaths(await api.pick("folders")),
@@ -1395,9 +1410,20 @@ api.onEvent((e) => {
     for (const p of e.outputs || []) log("  → " + p);
   }
   if (e.type === "finished") {
+    if (e.options.action === "convert") {
+      const summary = document.createElement("div");
+      summary.className = "conversion-summary";
+      const mo = bytes => typeof bytes === "number" && Number.isFinite(bytes)
+        ? (bytes / 1000000).toLocaleString("fr-FR", {minimumFractionDigits: 2, maximumFractionDigits: 2})
+        : "—";
+      // Escaper les noms : le journal ne doit jamais interpréter un nom comme du HTML.
+      summary.innerHTML = `<table><caption>Bilan des conversions</caption><thead><tr><th>Nom du fichier</th><th>Taille initiale (Mo)</th><th>Après conversion (Mo)</th><th>Remplacé</th></tr></thead><tbody>${(e.results || []).map(r => `<tr><td>${esc(r.source.split(/[\\/]/).pop())}${r.status === "done" ? "" : r.status === "cancelled" ? " (annulé)" : " (échec)"}</td><td>${mo(r.initialSize)}</td><td>${r.status === "done" ? mo(r.convertedSize) : "—"}</td><td>${r.status !== "done" ? "—" : r.keptOriginal ? "Non — original conservé" : r.replaced ? "Oui" : "Non — sortie séparée"}</td></tr>`).join("")}</tbody></table>`;
+      $("log").append(summary);
+      $("log").scrollTop = $("log").scrollHeight;
+    }
     if (e.options.action === "rename" || e.options.trash) {
       const done = new Map(
-        e.results.filter((r) => r.status === "done").map((r) => [r.source, r]),
+        e.results.filter((r) => r.status === "done" && !r.keptOriginal).map((r) => [r.source, r]),
       );
       state.pendingRefresh = state.files.flatMap((f) => {
         const r = done.get(f.path);

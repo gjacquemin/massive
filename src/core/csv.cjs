@@ -57,6 +57,7 @@ const columns = [
   "Débit vidéo de référence (kbit/s)",
   "Dépassement du repère (%)",
   "Base de calcul sobriété",
+  "Tentative de conversion",
   "Erreur",
 ];
 function date(value) {
@@ -118,6 +119,7 @@ function videoTable(files) {
       numeric(efficiency.reference),
       numeric(efficiency.excess, 1),
       efficiency.basis,
+      f.conversionAttempt || "Non",
       f.error || "",
     ];
   });
