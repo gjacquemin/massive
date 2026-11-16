@@ -411,3 +411,7 @@ Le bilan affiche la taille de la conversion tentée, même abandonnée, et « Re
 La colonne CSV « Tentative de conversion » indique la dernière tentative connue : original conservé, version convertie conservée, échec ou annulation. Elle est mémorisée dans `conversion-attempts` au sein du dossier de données de Massive, persiste au redémarrage et devient caduque si l'identité du fichier change (taille, dates de modification/changement, inode). Un chemin renommé n'hérite pas automatiquement de cette information. Les anciennes conversions antérieures à cette version ne sont pas rétroactivement renseignées. « Non » signifie aucune tentative connue pour ce fichier dans son état actuel.
 
 À gauche, « + Coller des chemins » ouvre une saisie multiligne : un chemin complet par ligne, guillemets autour du chemin acceptés. Les chemins répétés sont dédupliqués, les espaces préservés ; l'import réutilise le scan et son journal. Les dossiers collés incluent leurs sous-dossiers.
+
+## Version 2.5.6 — Ordre du CSV
+
+Les 36 colonnes suivent le nouvel ordre demandé, dans le CSV et le tableau interactif : chemin, taille, durée et indicateurs de volume en premier. Le tri numérique et la sélection du média utilisent les titres de colonnes pour rester indépendants de leur position.

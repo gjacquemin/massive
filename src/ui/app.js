@@ -1179,9 +1179,10 @@ function renderCSVTable() {
   const table = state.csvTable;
   if (!table) return;
   const sort = state.csvSort;
-  const numericColumns = new Set([
-    5, 6, 7, 9, 10, 13, 14, 15, 18, 24, 25, 29, 31, 32,
-  ]);
+  // Repérer les colonnes par leur titre pour rester indépendant de leur ordre.
+  const pathColumn = table.columns.indexOf("Chemin complet");
+  const numericNames = new Set(["Taille (octets)", "Taille (Mio)", "Durée (secondes)", "Débit global (kbit/s)", "Débit vidéo (kbit/s)", "Largeur (px)", "Hauteur (px)", "Images par seconde", "Pistes audio", "Pistes sous-titres", "Chapitres", "Sobriété encodage (0–100, indicatif)", "Débit vidéo de référence (kbit/s)", "Dépassement du repère (%)"]);
+  const numericColumns = new Set(table.columns.map((name, i) => numericNames.has(name) ? i : -1));
   const rows = table.rows.map((cells, index) => ({ cells, index }));
   if (sort.column >= 0)
     rows.sort((a, b) => {
@@ -1195,7 +1196,7 @@ function renderCSVTable() {
       return order * sort.direction || a.index - b.index;
     });
   $("csv-results").innerHTML =
-    `<div class="csv-heading"><strong>${rows.length} vidéo(s)</strong><button id="csv-reveal">Afficher le CSV dans son dossier</button></div><div class="csv-scroll" tabindex="0" aria-label="Tableau des vidéos exportées"><table><thead><tr>${table.columns.map((title, i) => `<th aria-sort="${sort.column !== i ? "none" : sort.direction === 1 ? "ascending" : "descending"}"><button data-csv-sort="${i}">${esc(title)} ${sort.column === i ? (sort.direction === 1 ? "↑" : "↓") : "↕"}</button></th>`).join("")}</tr></thead><tbody>${rows.map(({ cells, index }) => `<tr tabindex="0" data-csv-row="${index}" class="${cells[2] === state.current ? "selected" : ""}">${cells.map((cell) => `<td>${esc(String(cell ?? ""))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+    `<div class="csv-heading"><strong>${rows.length} vidéo(s)</strong><button id="csv-reveal">Afficher le CSV dans son dossier</button></div><div class="csv-scroll" tabindex="0" aria-label="Tableau des vidéos exportées"><table><thead><tr>${table.columns.map((title, i) => `<th aria-sort="${sort.column !== i ? "none" : sort.direction === 1 ? "ascending" : "descending"}"><button data-csv-sort="${i}">${esc(title)} ${sort.column === i ? (sort.direction === 1 ? "↑" : "↓") : "↕"}</button></th>`).join("")}</tr></thead><tbody>${rows.map(({ cells, index }) => `<tr tabindex="0" data-csv-row="${index}" class="${cells[pathColumn] === state.current ? "selected" : ""}">${cells.map((cell) => `<td>${esc(String(cell ?? ""))}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
   $("csv-reveal").onclick = guard(() => api.reveal(state.csvPath));
   $("csv-results")
     .querySelectorAll("[data-csv-sort]")
@@ -1217,7 +1218,7 @@ function renderCSVTable() {
     .querySelectorAll("[data-csv-row]")
     .forEach((row) => {
       const activate = guard(async () => {
-        const path = table.rows[Number(row.dataset.csvRow)][2];
+        const path = table.rows[Number(row.dataset.csvRow)][pathColumn];
         if (!state.files.some((f) => f.path === path))
           throw Error(
             "Ce fichier n’est plus dans la liste. Ajoutez-le à nouveau pour le prévisualiser.",

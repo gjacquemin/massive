@@ -80,10 +80,10 @@ const { pathToFileURL } = require("node:url");
             columns: [
               "Titre",
               "Nom",
-              "Chemin",
+              "Chemin complet",
               "Conteneur",
               "Extension",
-              "Taille",
+              "Taille (octets)",
             ],
             rows: Array.from({ length: 70 }, (_, i) => [
               "Vidéo " + i,

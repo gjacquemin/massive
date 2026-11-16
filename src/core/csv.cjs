@@ -23,22 +23,25 @@ function cell(value) {
   return '"' + text.replaceAll('"', '""') + '"';
 }
 const columns = [
-  "Titre",
-  "Nom du fichier",
   "Chemin complet",
-  "Conteneur",
-  "Extension",
-  "Taille (octets)",
   "Taille (Mio)",
   "Durée (secondes)",
-  "Durée (HH:MM:SS.mmm)",
   "Débit global (kbit/s)",
-  "Débit vidéo (kbit/s)",
-  "Codec vidéo",
-  "Profil vidéo",
   "Largeur (px)",
   "Hauteur (px)",
   "Images par seconde",
+  "Sobriété encodage (0–100, indicatif)",
+  "Avis volume",
+  "Dépassement du repère (%)",
+  "Titre",
+  "Nom du fichier",
+  "Conteneur",
+  "Extension",
+  "Taille (octets)",
+  "Durée (HH:MM:SS.mmm)",
+  "Débit vidéo (kbit/s)",
+  "Codec vidéo",
+  "Profil vidéo",
   "Ratio affichage",
   "Format pixels",
   "Pistes audio",
@@ -52,13 +55,10 @@ const columns = [
   "Création fichier (ISO)",
   "Modification fichier (ISO)",
   "Date média",
-  "Sobriété encodage (0–100, indicatif)",
-  "Avis volume",
-  "Débit vidéo de référence (kbit/s)",
-  "Dépassement du repère (%)",
   "Base de calcul sobriété",
+  "Débit vidéo de référence (kbit/s)",
   "Tentative de conversion",
-  "Erreur",
+  "Erreur"
 ];
 function date(value) {
   return Number.isFinite(value) ? new Date(value).toISOString() : "";
@@ -73,9 +73,9 @@ function videoTable(files) {
     if (f.error) {
       // Un fichier illisible n’a pas zéro piste : ses mesures sont inconnues.
       const row = Array(columns.length).fill("");
-      row[0] = f.tags?.title || path.parse(f.path).name;
-      row[1] = f.name || path.basename(f.path);
-      row[2] = f.path;
+      row[10] = f.tags?.title || path.parse(f.path).name;
+      row[11] = f.name || path.basename(f.path);
+      row[0] = f.path;
       row[row.length - 1] = f.error;
       return row;
     }
@@ -85,22 +85,25 @@ function videoTable(files) {
     const efficiency = encodingScore(f);
     const join = (fn) => audio.map(fn).join(" | ");
     return [
-      f.tags?.title || path.parse(f.path).name,
-      f.name || path.basename(f.path),
       f.path,
-      f.formatName || "",
-      path.extname(f.path),
-      f.size ?? "",
       numeric(f.size / 1048576),
       numeric(f.duration),
-      timecode(f.duration),
       numeric(f.bitRate ? f.bitRate / 1000 : undefined),
-      numeric(v.bit_rate ? Number(v.bit_rate) / 1000 : undefined),
-      v.codec_name,
-      v.profile,
       f.width ?? "",
       f.height ?? "",
       numeric(rate(v.avg_frame_rate) || rate(v.r_frame_rate)),
+      efficiency.score ?? "",
+      efficiency.label,
+      numeric(efficiency.excess, 1),
+      f.tags?.title || path.parse(f.path).name,
+      f.name || path.basename(f.path),
+      f.formatName || "",
+      path.extname(f.path),
+      f.size ?? "",
+      timecode(f.duration),
+      numeric(v.bit_rate ? Number(v.bit_rate) / 1000 : undefined),
+      v.codec_name,
+      v.profile,
       v.display_aspect_ratio,
       v.pix_fmt,
       audio.length,
@@ -114,11 +117,8 @@ function videoTable(files) {
       date(f.birthtime),
       date(f.mtime),
       f.tags?.creation_time || v.tags?.creation_time || "",
-      efficiency.score ?? "",
-      efficiency.label,
-      numeric(efficiency.reference),
-      numeric(efficiency.excess, 1),
       efficiency.basis,
+      numeric(efficiency.reference),
       f.conversionAttempt || "Non",
       f.error || "",
     ];
