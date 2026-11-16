@@ -751,6 +751,7 @@ class Engine {
   }
   // Orchestre le lot et écrit un journal après chaque résultat pour permettre la reprise.
   async batch(paths, opts, { signal } = {}) {
+    this.stopAfterCurrent = false;
     await this.meta.ready();
     await fs.mkdir(this.cacheDir, { recursive: true });
     const id = crypto.randomUUID();
@@ -833,6 +834,7 @@ class Engine {
               previous.then(() => gate),
             );
             await previous;
+            if (this.stopAfterCurrent) { release(); return; }
             let result, initialSize;
             try {
               checkAbort(signal);
@@ -918,13 +920,15 @@ class Engine {
             writes = writes.then(save);
             await writes;
           },
-          { signal },
+          { signal, shouldStop: () => this.stopAfterCurrent },
         );
         await writes;
       }
       state.status = signal?.aborted
         ? "cancelled"
-        : state.results.some((r) => r.status === "error")
+        : this.stopAfterCurrent && state.results.length < paths.length && !["concat", "rename"].includes(opts.action)
+          ? "stopped"
+          : state.results.some((r) => r.status === "error")
           ? "errors"
           : "done";
     } catch (e) {

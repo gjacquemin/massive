@@ -415,3 +415,7 @@ La colonne CSV « Tentative de conversion » indique la dernière tentative conn
 ## Version 2.5.6 — Ordre du CSV
 
 Les 36 colonnes suivent le nouvel ordre demandé, dans le CSV et le tableau interactif : chemin, taille, durée et indicateurs de volume en premier. Le tri numérique et la sélection du média utilisent les titres de colonnes pour rester indépendants de leur position.
+
+## Version 2.5.7 — Arrêt propre du lot
+
+Le bouton « Terminer les traitements en cours et arrêter » laisse finir les fichiers actifs, mais ne démarre aucun suivant. « Annuler » reste disponible pour interrompre immédiatement. Les fichiers non commencés peuvent être repris dans l’historique. Une concaténation ou un renommage constitue une opération de lot déjà engagée : elle se termine intégralement. Le bouton concerne les lots de traitement, pas les scans, doublons ou exports CSV.

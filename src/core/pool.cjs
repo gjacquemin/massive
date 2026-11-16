@@ -2,14 +2,14 @@
 function concurrency(value) {
   return Math.max(1, Math.min(8, Math.trunc(Number(value) || 4)));
 }
-async function parallelMap(values, limit, task, { signal } = {}) {
+async function parallelMap(values, limit, task, { signal, shouldStop = () => false } = {}) {
   const results = new Array(values.length);
   let next = 0,
     failure;
   const workers = Array.from(
     { length: Math.min(values.length, concurrency(limit)) },
     async () => {
-      while (next < values.length && !signal?.aborted && !failure) {
+      while (next < values.length && !signal?.aborted && !shouldStop() && !failure) {
         const index = next++;
         try {
           results[index] = await task(values[index], index);

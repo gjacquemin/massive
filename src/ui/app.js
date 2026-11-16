@@ -88,6 +88,7 @@ function encodingState() {
 // Verrouille les commandes qui pourraient modifier un lot pendant son exécution.
 function setBusy(b) {
   state.busy = b;
+  if (!b) $("stop-after-current").disabled = true;
   $("concurrency").disabled = b;
   $("run").disabled = b;
   $("cancel").disabled = !b || !!state.scanning;
@@ -1295,6 +1296,11 @@ async function launch() {
   }
 }
 $("run").onclick = guard(launch);
+$("stop-after-current").onclick = guard(async () => {
+  await api.stopAfterCurrent();
+  $("stop-after-current").disabled = true;
+  log("Arrêt demandé : les traitements en cours vont se terminer, aucun nouveau fichier ne sera lancé.");
+});
 $("cancel").onclick = guard(() => api.cancel());
 $("diagnostic").onclick = guard(async () => {
   document.querySelector(".app-menu").open = false;
@@ -1398,6 +1404,7 @@ api.onEvent((e) => {
   if (e.type === "progress") {
     $("progress").style.width = `${e.progress * 100}%`;
   }
+  if (e.type === "batch-active") $("stop-after-current").disabled = false;
   if (e.type === "start") {
     $("progress-label").textContent =
       `${e.index + 1} / ${e.total} · ${e.source.split("/").pop()}`;
@@ -1444,7 +1451,9 @@ api.onEvent((e) => {
     $("progress-label").textContent =
       e.status === "done"
         ? "Lot terminé"
-        : e.status === "cancelled"
+        : e.status === "stopped"
+          ? "Lot arrêté — traitements en cours terminés"
+          : e.status === "cancelled"
           ? "Lot annulé"
           : "Lot terminé avec erreurs";
     if (e.error) log(e.error, "log-error");

@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld("massive", {
   duplicatesRestore: call("duplicates-restore"),
   duplicatesAction: call("duplicates-action"),
   cancel: call("cancel"),
+  stopAfterCurrent: call("stop-after-current"),
   preview: call("preview"),
   black: call("black"),
   scriptRevision: call("script-revision"),

@@ -158,6 +158,7 @@ async function start(paths, options) {
   selected(paths);
   busy = true;
   controller = new AbortController();
+  emit({type:"batch-active"});
   engine
     .batch(paths, options, { signal: controller.signal })
     .catch((e) => emit({ type: "fatal", error: e.message }))
@@ -459,6 +460,9 @@ app.whenReady().then(async () => {
   });
   ipcMain.handle("status", status);
   ipcMain.handle("start", (_, p, o) => start(p, o));
+  ipcMain.handle("stop-after-current", () => {
+    if (busy && engine) engine.stopAfterCurrent = true;
+  });
   ipcMain.handle("cancel", () => {
     controller?.abort();
   });
