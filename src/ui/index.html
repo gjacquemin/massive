@@ -13,22 +13,11 @@
   <body>
     <header>
       <div class="brand">
-        <span class="logo">M</span>
-        <div><strong>MASSIVE</strong><small>v2.5.7</small></div>
-      </div>
-      <div class="head-actions">
-        <span id="count">Aucun fichier</span>
         <details class="app-menu">
-          <summary>Fichier ▾</summary>
-          <div>
-            <button id="menu-file">Ajouter un fichier…</button
-            ><button id="menu-folder">Ajouter un dossier…</button
-            ><button id="menu-tree">
-              Ajouter un dossier et ses sous-dossiers…</button
-            ><button id="history">Historique</button
-            ><button id="diagnostic">Installation</button>
-          </div>
+          <summary class="logo" aria-label="Menu Massive" title="Menu Massive">M</summary>
+          <div><button id="history">Historique</button><button id="diagnostic">Installation</button></div>
         </details>
+        <div><strong>MASSIVE</strong><small>v2.5.10</small></div>
       </div>
     </header>
     <div class="workspace">
@@ -38,20 +27,18 @@
           <button id="clear" class="quiet">Vider</button>
         </div>
         <div class="add-actions">
-          <button id="add">+ Fichiers</button
-          ><button id="add-folder">+ Dossiers</button>
-        </div>
-        <button id="add-paths">+ Coller des chemins</button>
-        <button id="finder-selection" hidden>
-          Obtenir les éléments du Finder
-        </button>
-        <button id="add-tree">+ Dossiers &amp; sous-dossiers</button
-        ><label class="check trash-choice"
+<button id="add"><svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5" /></svg><span>Fichiers</span></button>
+<button id="add-folder"><svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 3h9v11H3z" /></svg><span>Dossier</span></button>
+<button id="add-tree"><svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h6l2 3h10v5H3zM6 12v6h5m0-3h10v6H11z" /></svg><span>Dossier + sous-dossiers</span></button>
+<button id="add-paths"><svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v17h15v-4M9 3h11v10H9z" /></svg><span>Coller des chemins</span></button>
+<button id="finder-selection" hidden><svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3zM8 9h1m6 0h1M7 15q5 4 10 0M12 3l-2 10h3v8" /></svg><span>Sélection du Finder</span></button>
+</div>
+        <label class="check trash-choice"
           ><input id="trash" type="checkbox" checked /> Mettre les originaux à
           la corbeille après réussite</label
         >
         <div id="files" class="file-list">
-          <div class="empty">Déposez des fichiers ici</div>
+          
         </div>
       </aside>
       <main>

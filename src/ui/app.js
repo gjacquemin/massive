@@ -135,8 +135,6 @@ function setBusy(b) {
   }
 }
 function renderFiles() {
-  $("count").textContent =
-    `${state.files.length} fichier${state.files.length > 1 ? "s" : ""}`;
   $("files").innerHTML = state.files.length
     ? state.files
         .map(
@@ -144,7 +142,7 @@ function renderFiles() {
             `<div class="file-row ${f.path === state.current ? "active" : ""}" data-index="${i}" draggable="${!state.busy}"><span class="file-icon">${{ video: "▶", audio: "♫", image: "▧" }[f.kind] || "◇"}</span><div class="file-details"><span class="file-name" title="${esc(f.path)}">${esc(f.name)}</span><span class="file-info">${f.width ? `${f.width} × ${f.height} · ` : ""}${f.duration ? tc(f.duration).split(".")[0] + " · " : ""}${(f.size / 1048576).toFixed(1)} Mo</span></div><div class="file-buttons"><button data-reveal-file="1" title="${state.platform === "darwin" ? "Révéler dans le Finder" : "Afficher dans l’Explorateur"}" aria-label="Afficher le fichier">↗</button><button data-move="-1" title="Monter">▲</button><button data-move="1" title="Descendre">▼</button><button data-remove="1" title="Retirer de la liste">×</button></div></div>`,
         )
         .join("")
-    : '<div class="empty">Déposez des fichiers ici</div>';
+    : '';
   window.syncDuplicateSelection?.();
 }
 async function addPaths(paths, recursive = false) {
@@ -174,6 +172,20 @@ async function addPaths(paths, recursive = false) {
     setBusy(false);
   }
 }
+// Les événements Dock arrivent parfois en rafale ou pendant un lot :
+// un seul import à la fois, et les chemins restent en attente pendant l'activité.
+let dockReady = false, dockDraining = false;
+async function drainDock() {
+  if (!dockReady || dockDraining || state.busy) return;
+  dockDraining = true;
+  try {
+    const paths = await api.incoming();
+    if (!paths.length) return;
+    await addPaths(paths, true);
+  } catch (error) { log("Dépôt Dock : " + error.message, "log-error"); }
+  finally { dockDraining = false; }
+}
+setInterval(drainDock, 700);
 // Le compteur d’aperçu empêche une réponse lente de remplacer un média sélectionné ensuite.
 async function select(p) {
   pendingSeek = null;
@@ -888,15 +900,6 @@ $("add-folder").onclick = guard(async () =>
 $("add-tree").onclick = guard(async () =>
   addPaths(await api.pick("folders"), true),
 );
-for (const [menu, button] of [
-  ["menu-file", "add"],
-  ["menu-folder", "add-folder"],
-  ["menu-tree", "add-tree"],
-])
-  $(menu).onclick = () => {
-    document.querySelector(".app-menu").open = false;
-    $(button).click();
-  };
 $("clear").onclick = guard(async () => {
   state.files = [];
   state.current = null;
@@ -1398,8 +1401,7 @@ api.onEvent((e) => {
   if (e.type === "menu-action" && !state.busy) {
     $(e.id)?.click();
   }
-  if (e.type === "incoming")
-    guard(async () => addPaths(await api.incoming(), true))();
+  if (e.type === "incoming") { drainDock(); }
   if (e.type === "log") log(e.message);
   if (e.type === "progress") {
     $("progress").style.width = `${e.progress * 100}%`;
@@ -1491,5 +1493,5 @@ guard(async () => {
       "log-error",
     );
   $("finder-selection").hidden = state.platform !== "darwin";
-  await addPaths(await api.incoming(), true);
+  dockReady = true; await drainDock();
 })();

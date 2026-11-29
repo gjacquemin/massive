@@ -419,3 +419,15 @@ Les 36 colonnes suivent le nouvel ordre demandé, dans le CSV et le tableau inte
 ## Version 2.5.7 — Arrêt propre du lot
 
 Le bouton « Terminer les traitements en cours et arrêter » laisse finir les fichiers actifs, mais ne démarre aucun suivant. « Annuler » reste disponible pour interrompre immédiatement. Les fichiers non commencés peuvent être repris dans l’historique. Une concaténation ou un renommage constitue une opération de lot déjà engagée : elle se termine intégralement. Le bouton concerne les lots de traitement, pas les scans, doublons ou exports CSV.
+
+## Version 2.5.8 — Import Dock et commandes de fichiers
+
+Les dépôts Dock sont sérialisés et attendent la fin du scan ou du lot actif. Les boutons du volet gauche sont regroupés, avec icônes : Fichiers, Dossier, Dossier + sous-dossiers, Coller des chemins et Sélection du Finder (macOS).
+
+## Version 2.5.9 — Analyse des dépôts et menu
+
+Le cache distingue une modification du contenu (identité, taille, mtime) d’une modification de métadonnées seule (ctime). Les changements de contenu entraînent jusqu’à trois analyses avant de signaler un fichier encore en cours d’écriture. Le menu Historique / Installation est accessible sur l’icône Massive ; compteur supérieur et texte de dépôt retirés.
+
+## Version 2.5.10 — Progression sur le Dock
+
+La barre native sur l’icône du Dock suit les lots, scans, exports CSV et analyses de doublons. La recherche des fichiers affiche une activité indéterminée. La barre disparaît à la fin, après arrêt propre, annulation ou erreur. Sous Windows, la même API utilise la barre des tâches.

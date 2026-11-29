@@ -47,7 +47,11 @@ let win,
   mediaTokens = new Map(),
   cacheDir;
 const previews = new Map();
+const dockProgress = require("./core/dock-progress.cjs").createDockProgress(value => {
+  if (win && !win.isDestroyed()) win.setProgressBar(value);
+});
 function emit(event) {
+  dockProgress(event);
   if (win && !win.isDestroyed()) win.webContents.send("event", event);
 }
 // Register before ready: Dock drops can arrive during application startup.
@@ -325,6 +329,7 @@ app.whenReady().then(async () => {
       };
     } finally {
       busy = false;
+      emit({type: "dock-clear"});
     }
   });
   const duplicateCache = path.join(cacheDir, "duplicates");
@@ -454,7 +459,9 @@ app.whenReady().then(async () => {
   });
   ipcMain.handle("scan", (_, p, r, c) => scan(p, !!r, c));
   ipcMain.handle("incoming", () => {
-    const p = queued;
+    // Ne pas retirer les dépôts tant que le scan ne peut pas les prendre.
+    if (busy || scanBusy) return [];
+    const p = [...new Set(queued)];
     queued = [];
     return p;
   });

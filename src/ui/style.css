@@ -1171,3 +1171,13 @@ main.csv-mode #process-settings {
 .conversion-summary caption { text-align:left; font-weight:600; margin-bottom:6px; }
 .conversion-summary th, .conversion-summary td { text-align:right; padding:5px 10px; border-bottom:1px solid var(--line); }
 .conversion-summary th:first-child, .conversion-summary td:first-child { text-align:left; overflow-wrap:anywhere; }
+
+/* Commandes d'import regroupées et alignées. */
+.library .add-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:12px 0; }
+.library .add-actions button { display:flex; align-items:center; gap:8px; text-align:left; padding:9px 10px; min-height:38px; font-size:12px; }
+.library .add-actions .button-icon { flex-shrink:0; }
+.library #add-tree, .library #add-paths, .library #finder-selection { grid-column:1 / -1; }
+
+.brand .app-menu > div { left:0; right:auto; }
+.brand .app-menu summary.logo { display:flex; padding:0; align-items:center; justify-content:center; cursor:pointer; }
+.brand .app-menu summary::-webkit-details-marker { display:none; }
