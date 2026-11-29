@@ -431,3 +431,7 @@ Le cache distingue une modification du contenu (identité, taille, mtime) d’un
 ## Version 2.5.10 — Progression sur le Dock
 
 La barre native sur l’icône du Dock suit les lots, scans, exports CSV et analyses de doublons. La recherche des fichiers affiche une activité indéterminée. La barre disparaît à la fin, après arrêt propre, annulation ou erreur. Sous Windows, la même API utilise la barre des tâches.
+
+## Version 2.5.11 — En-tête compact
+
+Le bandeau supérieur est supprimé. Le logo, son menu Historique / Installation et la version se trouvent dans l’en-tête du volet Fichiers, à côté du bouton Vider.

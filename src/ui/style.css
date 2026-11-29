@@ -87,15 +87,6 @@ input[type="range"] {
   accent-color: var(--accent);
 }
 /* En-tête et identité de l’application. */
-header {
-  height: 80px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--line);
-  padding: 0 26px;
-}
 .brand {
   display: flex;
   align-items: center;
@@ -1181,3 +1172,9 @@ main.csv-mode #process-settings {
 .brand .app-menu > div { left:0; right:auto; }
 .brand .app-menu summary.logo { display:flex; padding:0; align-items:center; justify-content:center; cursor:pointer; }
 .brand .app-menu summary::-webkit-details-marker { display:none; }
+
+/* Identité compacte dans le volet fichiers, sans bandeau supérieur. */
+.library .section-head .brand { gap:8px; }
+.library .section-head .logo { width:32px; height:34px; font-size:22px; border-radius:7px; }
+.library .section-head .brand h2 { margin:0; }
+.library .section-head .brand small { font-size:10px; }
