@@ -358,7 +358,7 @@ Les tests couvrent le redimensionnement réel, l’orientation EXIF, les copies 
 
 Quatre boutons de renommage :
 - **Garder le nom et ajouter la date** : sépare le nom sans extension sur les espaces, supprime les blocs constitués uniquement de chiffres et ajoute la date de modification locale (`YYYYMMDD HHmmss`). `robot2` reste conservé.
-- **Garder le préfixe et ajouter la date** : conserve le premier bloc, même numérique, et ajoute la même date.
+- **Garder le préfixe et ajouter la date** : sépare le nom par des espaces, conserve tous les blocs non numériques et ajoute la même date. Par exemple : `Adele Test 2` devient `Adele Test YYYYMMDD HHmmss`.
 - **Renommer avec le script** : exécute le script choisi, sans ajout automatique. Le script retourne le nom sans extension.
 - **Personnalisé** : conserve tous les réglages précédents (source de date, préfixe, nom original et règle date/script).
 
@@ -392,7 +392,7 @@ Le preset Garder le nom et ajouter la date enlève aussi les blocs `v` suivis un
 
 ## Version 2.5.2 — Blocs répétés
 
-Les deux presets « Garder le nom » et « Garder le préfixe » dédupliquent les blocs du nom avant d'appliquer leur règle. La première occurrence et son écriture sont conservées ; la comparaison ignore les majuscules/minuscules. Le preset préfixe conserve toujours uniquement le premier bloc. Exemple : `Expo robot Expo robot v2 123` devient `Expo robot YYYYMMDD HHmmss` avec le preset nom.
+Les deux presets « Garder le nom » et « Garder le préfixe » dédupliquent les blocs du nom avant d'appliquer leur règle. La première occurrence et son écriture sont conservées ; la comparaison ignore les majuscules/minuscules. Le preset préfixe conserve tous les blocs non numériques. Exemple : `Expo robot Expo robot v2 123` devient `Expo robot YYYYMMDD HHmmss` avec le preset nom.
 
 ## Version 2.5.3 — Bilan des conversions
 
@@ -435,3 +435,7 @@ La barre native sur l’icône du Dock suit les lots, scans, exports CSV et anal
 ## Version 2.5.11 — En-tête compact
 
 Le bandeau supérieur est supprimé. Le logo, son menu Historique / Installation et la version se trouvent dans l’en-tête du volet Fichiers, à côté du bouton Vider.
+
+### Progression par fichier
+
+La liste de gauche affiche une barre et un pourcentage pour chaque média en cours de traitement, puis une coche verte après réussite. Les erreurs et annulations ne reçoivent pas de coche. Au lancement du lot suivant, les indicateurs sont réinitialisés. Si les originaux sont mis à la corbeille, les fichiers produits prennent leur place dans la liste et conservent la coche. Pour une concaténation, la progression commune apparaît sur chaque source.

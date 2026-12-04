@@ -1178,3 +1178,14 @@ main.csv-mode #process-settings {
 .library .section-head .logo { width:32px; height:34px; font-size:22px; border-radius:7px; }
 .library .section-head .brand h2 { margin:0; }
 .library .section-head .brand small { font-size:10px; }
+
+/* Progression propre à chaque média ; le vert est réservé aux traitements réussis. */
+.file-job:empty { display: none; }
+.file-job { margin-top: 5px; font-size: 10px; }
+.file-done { color: #71d99b; }
+.file-failed { color: #ff8c8c; }
+.file-progress { display: flex; align-items: center; gap: 7px; color: var(--muted); }
+.file-progress progress { flex: 1; min-width: 0; width: 100%; height: 5px; border: 0; border-radius: 4px; overflow: hidden; }
+.file-progress progress::-webkit-progress-bar { background: #354152; }
+.file-progress progress::-webkit-progress-value { background: var(--blue); }
+.file-progress > span { min-width: 33px; text-align: right; }

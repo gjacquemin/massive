@@ -162,7 +162,7 @@ async function start(paths, options) {
   selected(paths);
   busy = true;
   controller = new AbortController();
-  emit({type:"batch-active"});
+  emit({type:"batch-active", paths, action: options.action});
   engine
     .batch(paths, options, { signal: controller.signal })
     .catch((e) => emit({ type: "fatal", error: e.message }))

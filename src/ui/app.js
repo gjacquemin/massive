@@ -8,6 +8,9 @@ const api = window.massive,
   $ = (id) => document.getElementById(id);
 const state = {
   files: [],
+  fileJobs: new Map(),
+  batchPaths: [],
+  batchAction: null,
   current: null,
   edits: {},
   busy: false,
@@ -134,12 +137,38 @@ function setBusy(b) {
     updateSize();
   }
 }
+// Les états suivent les chemins, indépendamment de la sélection et des rafraîchissements.
+function fileJobMarkup(path) {
+  const job = state.fileJobs.get(path);
+  if (!job) return "";
+  if (job.status === "done") return '<span class="file-done" title="Traitement réussi">✓ Traité</span>';
+  if (job.status === "error") return '<span class="file-failed">Échec</span>';
+  if (job.status === "cancelled") return '<span class="file-info">Annulé</span>';
+  if (job.status !== "running") return "";
+  const percent = Math.round(Math.max(0, Math.min(1, Number(job.progress) || 0)) * 100);
+  return `<span class="file-progress"><progress max="100" value="${percent}" aria-label="Progression du fichier"></progress><span>${percent} %</span></span>`;
+}
+function refreshFileJobs() {
+  // Ne pas reconstruire la liste à chaque événement FFmpeg : conserver focus et défilement.
+  document.querySelectorAll("#files .file-row").forEach(row => {
+    const file = state.files[Number(row.dataset.index)];
+    const slot = row.querySelector(".file-job");
+    if (file && slot) slot.innerHTML = fileJobMarkup(file.path);
+  });
+}
+function recordFileResult(result) {
+  const sources = state.batchAction === "concat" ? state.batchPaths : [result.source];
+  for (const path of sources) state.fileJobs.set(path, { status: result.status });
+  if (result.status === "done") {
+    for (const path of result.outputs || []) state.fileJobs.set(path, { status: "done" });
+  }
+}
 function renderFiles() {
   $("files").innerHTML = state.files.length
     ? state.files
         .map(
           (f, i) =>
-            `<div class="file-row ${f.path === state.current ? "active" : ""}" data-index="${i}" draggable="${!state.busy}"><span class="file-icon">${{ video: "▶", audio: "♫", image: "▧" }[f.kind] || "◇"}</span><div class="file-details"><span class="file-name" title="${esc(f.path)}">${esc(f.name)}</span><span class="file-info">${f.width ? `${f.width} × ${f.height} · ` : ""}${f.duration ? tc(f.duration).split(".")[0] + " · " : ""}${(f.size / 1048576).toFixed(1)} Mo</span></div><div class="file-buttons"><button data-reveal-file="1" title="${state.platform === "darwin" ? "Révéler dans le Finder" : "Afficher dans l’Explorateur"}" aria-label="Afficher le fichier">↗</button><button data-move="-1" title="Monter">▲</button><button data-move="1" title="Descendre">▼</button><button data-remove="1" title="Retirer de la liste">×</button></div></div>`,
+            `<div class="file-row ${f.path === state.current ? "active" : ""}" data-index="${i}" draggable="${!state.busy}"><span class="file-icon">${{ video: "▶", audio: "♫", image: "▧" }[f.kind] || "◇"}</span><div class="file-details"><span class="file-name" title="${esc(f.path)}">${esc(f.name)}</span><span class="file-info">${f.width ? `${f.width} × ${f.height} · ` : ""}${f.duration ? tc(f.duration).split(".")[0] + " · " : ""}${(f.size / 1048576).toFixed(1)} Mo</span><div class="file-job">${fileJobMarkup(f.path)}</div></div><div class="file-buttons"><button data-reveal-file="1" title="${state.platform === "darwin" ? "Révéler dans le Finder" : "Afficher dans l’Explorateur"}" aria-label="Afficher le fichier">↗</button><button data-move="-1" title="Monter">▲</button><button data-move="1" title="Descendre">▼</button><button data-remove="1" title="Retirer de la liste">×</button></div></div>`,
         )
         .join("")
     : '';
@@ -1357,6 +1386,8 @@ $("modal-body").onclick = guard(async (e) => {
 // Réception des événements du moteur : progression, résultats, journal et état disponible.
 api.onEvent((e) => {
   if (e.type === "batch-progress") {
+    for (const f of e.active) state.fileJobs.set(f.source, {status: "running", progress: f.progress});
+    refreshFileJobs();
     $("progress").style.width = `${e.progress * 100}%`;
     $("progress-label").textContent =
       `${e.completed}/${e.total} terminé(s) — ` +
@@ -1404,15 +1435,29 @@ api.onEvent((e) => {
   if (e.type === "incoming") { drainDock(); }
   if (e.type === "log") log(e.message);
   if (e.type === "progress") {
+    if (state.batchAction === "concat") {
+      for (const path of state.batchPaths) state.fileJobs.set(path, {status: "running", progress: e.progress});
+      refreshFileJobs();
+    }
     $("progress").style.width = `${e.progress * 100}%`;
   }
-  if (e.type === "batch-active") $("stop-after-current").disabled = false;
+  if (e.type === "batch-active") {
+    $("stop-after-current").disabled = false;
+    state.batchPaths = e.paths || [];
+    state.batchAction = e.action;
+    state.fileJobs.clear();
+    if (e.action === "concat") for (const path of state.batchPaths)
+      state.fileJobs.set(path, {status: "running", progress: 0});
+    refreshFileJobs();
+  }
   if (e.type === "start") {
     $("progress-label").textContent =
       `${e.index + 1} / ${e.total} · ${e.source.split("/").pop()}`;
     $("progress").style.width = "0%";
   }
   if (e.type === "item") {
+    recordFileResult(e);
+    refreshFileJobs();
     log(
       `${e.status === "done" ? "✓" : "✕"} ${e.source.split("/").pop()}${e.error ? " — " + e.error : ""}`,
       e.status === "done" ? "log-success" : "log-error",
@@ -1420,6 +1465,10 @@ api.onEvent((e) => {
     for (const p of e.outputs || []) log("  → " + p);
   }
   if (e.type === "finished") {
+    for (const result of e.results || []) recordFileResult(result);
+    for (const [path, job] of state.fileJobs) if (job.status === "running")
+      state.fileJobs.set(path, {status: e.status === "cancelled" ? "cancelled" : "error"});
+    refreshFileJobs();
     if (e.options.action === "convert") {
       const summary = document.createElement("div");
       summary.className = "conversion-summary";
@@ -1438,16 +1487,16 @@ api.onEvent((e) => {
       state.pendingRefresh = state.files.flatMap((f) => {
         const r = done.get(f.path);
         if (!r) return [f.path];
-        return e.options.action === "rename" ? r.outputs : [];
+        return r.outputs?.length ? r.outputs : [f.path];
       });
       if (
         e.options.action === "concat" &&
         e.options.trash &&
         e.status === "done"
       )
-        state.pendingRefresh = state.files
+        state.pendingRefresh = [...state.files
           .filter((f) => !e.paths.includes(f.path))
-          .map((f) => f.path);
+          .map((f) => f.path), ...e.results.flatMap(r => r.outputs || [])];
     }
     $("progress").style.width = e.status === "done" ? "100%" : "0%";
     $("progress-label").textContent =
@@ -1465,6 +1514,10 @@ api.onEvent((e) => {
   }
   if (e.type === "fatal") log(e.error, "log-error");
   if (e.type === "idle") {
+    for (const [path, job] of state.fileJobs) if (job.status === "running")
+      state.fileJobs.set(path, {status: "error"});
+    state.batchAction = null;
+    refreshFileJobs();
     setBusy(false);
     if (state.pendingRefresh) {
       const paths = state.pendingRefresh;

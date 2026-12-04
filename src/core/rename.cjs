@@ -91,9 +91,10 @@ async function planRename(files, o) {
           seen.add(key);
           return true;
         });
+        // Le préfixe comprend tous les blocs non numériques, pas seulement le premier mot.
         const name =
           preset === "prefix"
-            ? blocks[0]
+            ? blocks.filter((b) => !/^\d+$/.test(b)).join(" ")
             : blocks.filter((b) => !/^(?:v)?\d+$/i.test(b)).join(" ");
         stem = [name, stem].filter(Boolean).join(" ");
       }
