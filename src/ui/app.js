@@ -159,8 +159,21 @@ function refreshFileJobs() {
 function recordFileResult(result) {
   const sources = state.batchAction === "concat" ? state.batchPaths : [result.source];
   for (const path of sources) state.fileJobs.set(path, { status: result.status });
-  if (result.status === "done") {
-    for (const path of result.outputs || []) state.fileJobs.set(path, { status: "done" });
+  if (result.status !== "done") return;
+
+  // Retirer seulement les sources réussies de la liste de travail.
+  // Les sorties restent accessibles dans le journal ; aucun fichier n’est supprimé ici.
+  const completedPaths = new Set(sources);
+  const remainingFiles = state.files.filter(file => !completedPaths.has(file.path));
+  if (remainingFiles.length === state.files.length) return;
+  state.files = remainingFiles;
+  for (const path of sources) delete state.edits[path];
+
+  if (completedPaths.has(state.current)) {
+    // Fermer l’aperçu d’une source qui peut avoir été renommée ou mise à la corbeille.
+    guard(() => select(null))();
+  } else {
+    renderFiles();
   }
 }
 function renderFiles() {
@@ -1480,24 +1493,6 @@ api.onEvent((e) => {
       $("log").append(summary);
       $("log").scrollTop = $("log").scrollHeight;
     }
-    if (e.options.action === "rename" || e.options.trash) {
-      const done = new Map(
-        e.results.filter((r) => r.status === "done" && !r.keptOriginal).map((r) => [r.source, r]),
-      );
-      state.pendingRefresh = state.files.flatMap((f) => {
-        const r = done.get(f.path);
-        if (!r) return [f.path];
-        return r.outputs?.length ? r.outputs : [f.path];
-      });
-      if (
-        e.options.action === "concat" &&
-        e.options.trash &&
-        e.status === "done"
-      )
-        state.pendingRefresh = [...state.files
-          .filter((f) => !e.paths.includes(f.path))
-          .map((f) => f.path), ...e.results.flatMap(r => r.outputs || [])];
-    }
     $("progress").style.width = e.status === "done" ? "100%" : "0%";
     $("progress-label").textContent =
       e.status === "done"
@@ -1519,17 +1514,7 @@ api.onEvent((e) => {
     state.batchAction = null;
     refreshFileJobs();
     setBusy(false);
-    if (state.pendingRefresh) {
-      const paths = state.pendingRefresh;
-      delete state.pendingRefresh;
-      guard(async () => {
-        state.files = [];
-        state.current = null;
-        state.edits = {};
-        await select(null);
-        if (paths.length) await addPaths(paths, true);
-      })();
-    }
+
   }
 });
 guard(async () => {

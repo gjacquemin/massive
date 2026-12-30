@@ -438,4 +438,4 @@ Le bandeau supérieur est supprimé. Le logo, son menu Historique / Installation
 
 ### Progression par fichier
 
-La liste de gauche affiche une barre et un pourcentage pour chaque média en cours de traitement, puis une coche verte après réussite. Les erreurs et annulations ne reçoivent pas de coche. Au lancement du lot suivant, les indicateurs sont réinitialisés. Si les originaux sont mis à la corbeille, les fichiers produits prennent leur place dans la liste et conservent la coche. Pour une concaténation, la progression commune apparaît sur chaque source.
+La liste de gauche affiche une barre et un pourcentage pour chaque média en cours de traitement. Dès qu’un fichier a été traité avec succès, il est retiré de la liste, même si l’original a été conservé. Les fichiers en erreur, annulés ou non commencés restent affichés. Les sorties ne sont pas ajoutées automatiquement : elles restent accessibles dans le journal et l’historique. Pour une concaténation, la progression commune apparaît sur chaque source, puis toutes les sources du lot quittent la liste après réussite. Retirer un élément de cette liste ne supprime aucun fichier sur le disque.
